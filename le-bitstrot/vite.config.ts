@@ -8,6 +8,8 @@ export default defineConfig({
         home: 'index.html',
         gallery: 'gallery.html',
         story: 'historia.html',
+        privacy: 'privacidade.html',
+        terms: 'condicoes.html',
       },
     },
   },

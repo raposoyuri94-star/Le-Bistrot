@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Menu, X } from 'lucide-react';
 import './style.css';
 import ReservationForm from './ReservationForm';
+import LegalPage from './LegalPage';
 
 const baseUrl = import.meta.env.BASE_URL;
 const siteUrl = (path: string) => baseUrl + path.replace(/^\//, '');
@@ -34,7 +35,10 @@ const formatPrice = (price: string) => new Intl.NumberFormat('pt-MZ', {
 function App() {
   const isGallery = /^\/gallery(?:\.html)?\/?$/.test(window.location.pathname.slice(baseUrl.length - 1));
   const isStory = /^\/historia(?:\.html)?\/?$/.test(window.location.pathname.slice(baseUrl.length - 1));
-  const isHome = !isGallery && !isStory;
+  const path = window.location.pathname.slice(baseUrl.length - 1);
+  const isPrivacy = /^\/privacidade(?:\.html)?\/?$/.test(path);
+  const isTerms = /^\/condicoes(?:\.html)?\/?$/.test(path);
+  const isHome = !isGallery && !isStory && !isPrivacy && !isTerms;
   const [selectedPhoto, setSelectedPhoto] = useState<number | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [course, setCourse] = useState<Course>('Pratos principais');
@@ -84,6 +88,7 @@ function App() {
       <div className="moments-layout"><article><img src={siteUrl("/photos/brunch.png")} alt="Tostas de abacate com ovos e bebidas frescas" loading="lazy" width="1164" height="1351"/><h3>Brunch à mesa</h3><p>Ovos, tostas e croissants. Para quem prefere começar a refeição sem pressa.</p></article><article><img src={siteUrl("/photos/cocktails.png")} alt="Bebidas de fruta com hortelã junto aos bancos às riscas amarelas" loading="lazy" width="804" height="906"/><h3>Um copo na esplanada</h3><p>Entre as riscas amarelas e o verde das plantas, escolha uma bebida e ponha a conversa em dia.</p></article></div>
     </section>
     </>}
+    {(isPrivacy || isTerms) && <LegalPage privacy={isPrivacy}/>}
     {isStory && <>
     <main className="story-section story-page" id="story" aria-labelledby="story-title">
       <div className="story-image"><video autoPlay muted loop playsInline disablePictureInPicture disableRemotePlayback preload="auto" aria-label="A nossa história"><source src={siteUrl("/videos/nossa-historia.mp4")} type="video/mp4"/>O seu navegador não suporta vídeo. <a href={siteUrl("/videos/nossa-historia.mp4")}>Ver o vídeo</a>.</video></div>
@@ -93,7 +98,7 @@ function App() {
     {isGallery && <main className="gallery-section gallery-page" id="gallery"><div className="gallery-heading"><div><h1>Galeria</h1></div><p>Os pratos, as bebidas e a esplanada.</p></div><div className="photo-grid">{photos.map(([file, alt], index) => <button className="gallery-photo" key={file} aria-label={'Ampliar: ' + alt} onClick={() => setSelectedPhoto(index)}><img src={siteUrl('/photos/') + file + '.png'} alt={alt} loading="lazy" width="780" height="950"/></button>)}</div></main>}
     {selectedPhoto !== null && <div className="modal-backdrop" onClick={() => setSelectedPhoto(null)}><section className="modal photo-modal" role="dialog" aria-modal="true" aria-label="Galeria de fotografias" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar fotografia" onClick={() => setSelectedPhoto(null)}><X/></button><img src={siteUrl('/photos/') + photos[selectedPhoto][0] + '.png'} alt={photos[selectedPhoto][1]}/><div className="photo-controls"><button onClick={() => setSelectedPhoto((selectedPhoto + photos.length - 1) % photos.length)}>Anterior</button><p>{photos[selectedPhoto][1]}<span>{selectedPhoto + 1} / {photos.length}</span></p><button onClick={() => setSelectedPhoto((selectedPhoto + 1) % photos.length)}>Seguinte</button></div></section></div>}
     {isHome && <section className="table-section" id="table"><h2>Junte-se à nossa mesa.</h2><p>Planeie o seu próximo almoço ou jantar no Le Bistrot.</p><button className="button olive" onClick={() => setBooking(true)}>Reservar mesa</button></section>}
-    <footer><a className="wordmark" href={siteUrl("/")}><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot — página inicial" width="970" height="943"/></a><p>Le Bistrot</p><span>Site de demonstração. Menu e reservas ilustrativos.</span><p className="agency-credit">Made by <strong>Nexzoagency</strong></p></footer>
+    <footer><a className="wordmark" href={siteUrl("/")}><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot — página inicial" width="970" height="943"/></a><p>Le Bistrot</p><span>Site de demonstração. Menu e reservas ilustrativos.</span><nav className="footer-legal" aria-label="Legal"><a href={siteUrl("/privacidade.html")}>Privacidade</a><a href={siteUrl("/condicoes.html")}>Termos e condições</a></nav><p className="agency-credit">Made by <strong>Nexzoagency</strong></p></footer>
     {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
   </>;
 }
