@@ -39,6 +39,15 @@ function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [course, setCourse] = useState<Course>('Pratos principais');
   const [booking, setBooking] = useState(false);
+  useEffect(() => {
+    const element = document.querySelector<HTMLElement>('.site-header');
+    if (!element) return;
+    const updateHeight = () => document.documentElement.style.setProperty('--header-height', element.offsetHeight + 'px');
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const close = () => { setBooking(false); };
   useEffect(() => {
     if (!booking && selectedPhoto === null) return;
@@ -60,12 +69,12 @@ function App() {
   }, [booking, selectedPhoto !== null]);
   const header = <header><a href={siteUrl("/")} className="wordmark header-brand"><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot — página inicial" width="970" height="943"/><span className="header-brand-name">Le Bistrot</span></a><nav className={navOpen ? 'open' : ''} aria-label="Navegação principal">{[['Sobre nós', '/historia.html'], ['Menu', '/#menu'], ['Galeria', '/gallery.html'], ['À mesa', '/#table']].map(([text, link]) => <a key={link} href={siteUrl(link)} aria-current={(isGallery && link === '/gallery.html') || (isStory && link === '/historia.html') ? 'page' : undefined} onClick={() => setNavOpen(false)}>{text}</a>)}</nav><button className="book-top" onClick={() => setBooking(true)}>Reservar mesa</button><button className="mobile-toggle" aria-label={navOpen ? 'Fechar navegação' : 'Abrir navegação'} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X/> : <Menu/>}</button></header>;
   return <>
-    {!isHome && <div className="gallery-header">{header}</div>}
+    <div className="site-header gallery-header">{header}</div>
+    {!isHome && <div className="header-spacer" aria-hidden="true"/>}
     {isHome && <>
     <section className="hero" id="home">
       <img className="hero-photo" src={siteUrl("/photos/terrace-hero-enhanced.png")} fetchPriority="high" decoding="async" width="1672" height="941" alt="Esplanada do Le Bistrot com bancos às riscas amarelas, plantas e mesas postas" />
       <div className="shade" />
-      {header}
       <main className="hero-content"><h1>Le Bistrot</h1><p>Cozinha francesa, brunch e bebidas<br/>na nossa esplanada ao sol.</p><div className="hero-actions"><button className="button ivory" onClick={() => setBooking(true)}>Reservar mesa</button><a className="menu-link" href="#menu">Ver menu</a></div></main>
     </section>
     <section className="welcome"><p className="small-label">A nossa casa</p><h2>Bem-vindo ao<br/>Le Bistrot.</h2><p className="intro">Bife com batatas fritas, brunch e um copo de vinho. Sente-se na nossa esplanada às riscas amarelas para uma refeição entre amigos.</p></section>
