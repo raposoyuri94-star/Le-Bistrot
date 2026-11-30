@@ -10,3 +10,5 @@
 .header-brand{display:flex;align-items:center;gap:18px}.header-brand .header-brand-name{font-family:'Italiana',serif;font-size:36px;font-weight:400;line-height:1;letter-spacing:-.8px;color:#fff;white-space:nowrap}@media(max-width:1000px){.header-brand{gap:12px}.header-brand .header-brand-name{font-size:28px}.hero nav{gap:18px}}@media(max-width:760px){.header-brand{gap:10px}.header-brand .header-brand-name{font-size:25px}header{gap:12px}}@media(max-width:400px){.header-brand .brand-logo{width:58px}.header-brand .header-brand-name{font-size:22px}.book-top{padding:11px 9px}.hero nav{top:100%}}
 
 .header-brand .header-brand-name{display:inline;margin:0;text-align:left;letter-spacing:-.8px}
+
+.story-page{padding-top:70px;min-height:70vh}.story-copy h1{font-size:clamp(44px,5vw,72px);letter-spacing:-1px;margin-bottom:30px}@media(max-width:760px){.story-page{padding-top:35px}.story-copy h1{margin-bottom:22px}}

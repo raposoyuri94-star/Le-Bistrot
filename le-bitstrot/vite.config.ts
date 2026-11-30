@@ -7,6 +7,7 @@ export default defineConfig({
       input: {
         home: 'index.html',
         gallery: 'gallery.html',
+        story: 'historia.html',
       },
     },
   },
