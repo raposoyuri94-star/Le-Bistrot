@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Menu, X, Plus, Minus } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import './style.css';
+import ReservationForm from './ReservationForm';
 
 const dishes = {
   Entradas: [['Sopa de cebola', 'Cebola cozinhada lentamente, caldo e tosta de Gruyère', '14'], ['Burrata e citrinos', 'Laranja sanguínea, funcho e azeite de manjericão', '17'], ['Tártaro de novilho', 'Novilho cortado à mão, alcaparras, cornichons e pão de fermentação natural', '19']],
@@ -33,19 +34,17 @@ function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [course, setCourse] = useState<Course>('Pratos principais');
   const [booking, setBooking] = useState(false);
-  const [guests, setGuests] = useState(2);
-  const [sent, setSent] = useState(false);
-  const close = () => { setBooking(false); setSent(false); };
+  const close = () => { setBooking(false); };
   useEffect(() => {
     if (!booking && selectedPhoto === null) return;
     const previous = document.activeElement as HTMLElement | null;
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const keyboard = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setBooking(false); setSent(false); setSelectedPhoto(null); }
+      if (e.key === 'Escape') { setBooking(false); setSelectedPhoto(null); }
       if (selectedPhoto !== null && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); setSelectedPhoto(current => current === null ? null : (current + (e.key === 'ArrowRight' ? 1 : -1) + photos.length) % photos.length); }
       if (e.key === 'Tab') {
-        const controls = [...document.querySelectorAll<HTMLElement>('.modal button:not(:disabled), .modal input, .modal select')];
+        const controls = [...document.querySelectorAll<HTMLElement>('.modal button:not(:disabled), .modal input, .modal select, .modal textarea, .modal a[href], .modal summary')];
         const first = controls[0], last = controls[controls.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -79,7 +78,7 @@ function App() {
     {selectedPhoto !== null && <div className="modal-backdrop" onClick={() => setSelectedPhoto(null)}><section className="modal photo-modal" role="dialog" aria-modal="true" aria-label="Galeria de fotografias" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar fotografia" onClick={() => setSelectedPhoto(null)}><X/></button><img src={'/photos/' + photos[selectedPhoto][0] + '.png'} alt={photos[selectedPhoto][1]}/><div className="photo-controls"><button onClick={() => setSelectedPhoto((selectedPhoto + photos.length - 1) % photos.length)}>Anterior</button><p>{photos[selectedPhoto][1]}<span>{selectedPhoto + 1} / {photos.length}</span></p><button onClick={() => setSelectedPhoto((selectedPhoto + 1) % photos.length)}>Seguinte</button></div></section></div>}
     {!isGallery && <section className="table-section" id="table"><h2>Junte-se à nossa mesa.</h2><p>Planeie o seu próximo almoço ou jantar no Le Bistrot.</p><button className="button olive" onClick={() => setBooking(true)}>Reservar mesa</button></section>}
     <footer><a className="wordmark" href="/"><img className="brand-logo" src="/le-bistrot-logo.png" alt="Le Bistrot — página inicial" width="970" height="943"/></a><p>Le Bistrot</p><span>Site de demonstração. Menu e reservas ilustrativos.</span></footer>
-    {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button>{sent ? <><h2 id="booking-title">Até breve.</h2><p>O seu pedido de exemplo está pronto. Esta demonstração não envia reservas nem garante uma mesa.</p><button className="button olive" onClick={close}>Fechar</button></> : <><h2 id="booking-title">Uma mesa para si.</h2><p>Formulário de demonstração. Nenhuma reserva será enviada.</p><form onSubmit={e => {e.preventDefault(); setSent(true);}}><label>Nome<input required name="name" autoComplete="name" placeholder="Nome completo"/></label><label>Email<input required type="email" name="email" autoComplete="email" placeholder="nome@exemplo.pt"/></label><div className="form-row"><label>Data<input required type="date" min={new Date().toLocaleDateString('en-CA')}/></label><label>Hora<select defaultValue="19:00">{['12:00','12:30','13:00','18:00','18:30','19:00','19:30','20:00','20:30'].map(t => <option key={t}>{t}</option>)}</select></label></div><div className="guest-picker"><span>Pessoas</span><div><button type="button" disabled={guests <= 1} aria-label="Menos pessoas" onClick={() => setGuests(guests-1)}><Minus size={16}/></button><output>{guests}</output><button type="button" disabled={guests >= 8} aria-label="Mais pessoas" onClick={() => setGuests(guests+1)}><Plus size={16}/></button></div></div><button className="button olive" type="submit">Pré-visualizar pedido de reserva</button></form></>}</section></div>}
+    {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
   </>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
