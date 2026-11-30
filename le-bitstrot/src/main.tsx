@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Menu, X } from 'lucide-react';
+import { Instagram, Menu, X } from 'lucide-react';
 import './style.css';
 import ReservationForm from './ReservationForm';
 import LegalPage from './LegalPage';
@@ -98,7 +98,19 @@ function App() {
     {isGallery && <main className="gallery-section gallery-page" id="gallery"><div className="gallery-heading"><div><h1>Galeria</h1></div><p>Os pratos, as bebidas e a esplanada.</p></div><div className="photo-grid">{photos.map(([file, alt], index) => <button className="gallery-photo" key={file} aria-label={'Ampliar: ' + alt} onClick={() => setSelectedPhoto(index)}><img src={siteUrl('/photos/') + file + '.png'} alt={alt} loading="lazy" width="780" height="950"/></button>)}</div></main>}
     {selectedPhoto !== null && <div className="modal-backdrop" onClick={() => setSelectedPhoto(null)}><section className="modal photo-modal" role="dialog" aria-modal="true" aria-label="Galeria de fotografias" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar fotografia" onClick={() => setSelectedPhoto(null)}><X/></button><img src={siteUrl('/photos/') + photos[selectedPhoto][0] + '.png'} alt={photos[selectedPhoto][1]}/><div className="photo-controls"><button onClick={() => setSelectedPhoto((selectedPhoto + photos.length - 1) % photos.length)}>Anterior</button><p>{photos[selectedPhoto][1]}<span>{selectedPhoto + 1} / {photos.length}</span></p><button onClick={() => setSelectedPhoto((selectedPhoto + 1) % photos.length)}>Seguinte</button></div></section></div>}
     {isHome && <section className="table-section" id="table"><h2>Junte-se à nossa mesa.</h2><p>Planeie o seu próximo almoço ou jantar no Le Bistrot.</p><button className="button olive" onClick={() => setBooking(true)}>Reservar mesa</button></section>}
-    <footer><a className="wordmark" href={siteUrl("/")}><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot — página inicial" width="970" height="943"/></a><p>Le Bistrot</p><span>Site de demonstração. Menu e reservas ilustrativos.</span><nav className="footer-legal" aria-label="Legal"><a href={siteUrl("/privacidade.html")}>Privacidade</a><a href={siteUrl("/condicoes.html")}>Termos e condições</a></nav><p className="agency-credit">Made by <a href="https://raposoyuri94-star.github.io/nexzo-agency-website/"><strong>NexzoAgency</strong></a></p></footer>
+    <footer className="site-footer">
+      <div className="footer-main">
+        <a className="wordmark footer-brand" href={siteUrl("/")}><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot" width="970" height="943"/><span>Le Bistrot</span></a>
+        <p className="footer-description">Cozinha francesa, brunch e bebidas.<br/>Uma mesa na nossa esplanada.</p>
+        <a className="footer-instagram" href="https://www.instagram.com/lebistrot_byck/" target="_blank" rel="noopener noreferrer"><Instagram size={22} aria-hidden="true"/><span><span className="footer-social-label">Siga-nos no Instagram</span><strong>@lebistrot_byck</strong></span></a>
+      </div>
+      <div className="footer-bottom">
+        <p className="footer-copyright">© 2026 Le Bistrot. Todos os direitos reservados.</p>
+        <nav className="footer-legal" aria-label="Legal"><a href={siteUrl("/privacidade.html")}>Privacidade</a><a href={siteUrl("/condicoes.html")}>Termos e condições</a></nav>
+        <p className="agency-credit">Made by <a href="https://raposoyuri94-star.github.io/nexzo-agency-website/"><strong>NexzoAgency</strong></a></p>
+      </div>
+      <p className="footer-demo">Site de demonstração. Menu e reservas ilustrativos.</p>
+    </footer>
     {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
   </>;
 }
