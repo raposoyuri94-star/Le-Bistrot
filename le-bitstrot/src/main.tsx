@@ -33,6 +33,23 @@ const formatPrice = (price: string) => new Intl.NumberFormat('pt-MZ', {
   minimumFractionDigits: 0, maximumFractionDigits: 0,
 }).format(Number(price));
 function App() {
+  const [showIntro, setShowIntro] = useState(() => {
+    try { return sessionStorage.getItem('le-bistrot-intro-seen') !== 'yes'; }
+    catch { return true; }
+  });
+  useEffect(() => {
+    if (!showIntro) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const timer = window.setTimeout(() => {
+      try { sessionStorage.setItem('le-bistrot-intro-seen', 'yes'); } catch { /* Storage may be disabled. */ }
+      setShowIntro(false);
+    }, 6000);
+    return () => {
+      window.clearTimeout(timer);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [showIntro]);
   const isGallery = /^\/gallery(?:\.html)?\/?$/.test(window.location.pathname.slice(baseUrl.length - 1));
   const isStory = /^\/historia(?:\.html)?\/?$/.test(window.location.pathname.slice(baseUrl.length - 1));
   const path = window.location.pathname.slice(baseUrl.length - 1);
@@ -73,6 +90,12 @@ function App() {
   }, [booking, selectedPhoto !== null]);
   const header = <header><a href={siteUrl("/")} className="wordmark header-brand"><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot — página inicial" width="970" height="943"/><span className="header-brand-name">Le Bistrot</span></a><nav className={navOpen ? 'open' : ''} aria-label="Navegação principal">{[['Sobre nós', '/historia.html'], ['Menu', '/#menu'], ['Galeria', '/gallery.html'], ['À mesa', '/#table']].map(([text, link]) => <a key={link} href={siteUrl(link)} aria-current={(isGallery && link === '/gallery.html') || (isStory && link === '/historia.html') ? 'page' : undefined} onClick={() => setNavOpen(false)}>{text}</a>)}</nav><button className="book-top" onClick={() => setBooking(true)}>Reservar mesa</button><button className="mobile-toggle" aria-label={navOpen ? 'Fechar navegação' : 'Abrir navegação'} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X/> : <Menu/>}</button></header>;
   return <>
+    {showIntro && <div className="welcome-screen" role="status" aria-label="Bem-vindo ao Le Bistrot">
+      <img className="welcome-logo" src={siteUrl('/le-bistrot-logo.png')} alt="" width="970" height="943" fetchPriority="high"/>
+      <p className="welcome-name">Le Bistrot</p>
+      <span className="welcome-line" aria-hidden="true"/>
+    </div>}
+    <div inert={showIntro}>
     <div className="site-header gallery-header">{header}</div>
     {!isHome && <div className="header-spacer" aria-hidden="true"/>}
     {isHome && <>
@@ -112,6 +135,7 @@ function App() {
       <p className="footer-demo">Site de demonstração. Menu e reservas ilustrativos.</p>
     </footer>
     {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
+    </div>
   </>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
