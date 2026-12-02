@@ -44,7 +44,7 @@ function App() {
     const timer = window.setTimeout(() => {
       try { sessionStorage.setItem('le-bistrot-intro-seen', 'yes'); } catch { /* Storage may be disabled. */ }
       setShowIntro(false);
-    }, 6000);
+    }, 3000);
     return () => {
       window.clearTimeout(timer);
       document.body.style.overflow = previousOverflow;
