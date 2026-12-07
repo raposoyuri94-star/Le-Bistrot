@@ -1,0 +1,67 @@
+# Private staff table board
+
+Work is isolated on `feature/reservation-system`. Open `/Le-Bistrot/staff.html`
+locally. The public navbar deliberately has no staff link. Privacy is enforced
+by database authorization, not by keeping the URL secret.
+
+## Current scope
+
+Seven test tables: 2, 2, 4, 4, 4, 6 and 6 seats. Staff can mark each table
+available, reserved, occupied or unavailable for the current service.
+Without backend configuration, an explicitly labelled in-memory demonstration
+is available. It contains no real data, resets when closed or reloaded, and
+does not synchronize. Demo mode is not offered when a backend is configured.
+
+This is the first staff availability board, not a completed reservation engine.
+No guest data is stored. Scheduled reservations, party assignment, opening hours,
+turn durations, double-booking protection and customer-facing availability are
+still to be implemented. The existing WhatsApp request flow remains active.
+The board does not infer physical occupancy: staff must keep statuses current.
+
+## Connect Supabase
+
+1. Create a Supabase project under the restaurant owner's account.
+2. Run `supabase/migrations/001_staff_tables.sql` once in its SQL Editor.
+3. Disable public signups in Auth settings. Create staff email/password accounts
+   through the Supabase dashboard; there is no public signup in the application.
+4. Copy each approved account's UUID from Authentication > Users and grant
+   access in the SQL Editor:
+
+   ```sql
+   insert into public.staff_members(user_id) values ('STAFF-USER-UUID');
+   ```
+
+5. Copy `.env.example` to `.env.local`, fill in the project URL and its public
+   publishable key, and restart Vite. Never put a service-role/secret key in
+   browser environment variables. Production hosting needs these same two
+   variables at build time; the current GitHub Pages workflow is not yet wired
+   to inject them.
+6. Sign in at `staff.html`. Approved users share database changes through
+   Supabase Realtime, with a ten-second refresh as a fallback. The last successful
+   refresh time is shown. Offline/error states disable edits. Concurrent writes
+   use a version filter so a stale edit cannot overwrite a newer change silently.
+
+To revoke access, delete the corresponding `staff_members` row. Sessions alone
+do not grant table access. Staff membership is provisioned only by the owner;
+authenticated users cannot add themselves. Table capacities are edited by the
+owner in the database for now. Browser sessions persist on staff devices; sign
+out on shared devices.
+
+## Validation before real use
+
+Build locally with `npm run build`. With a provisioned test project, verify:
+
+- Anonymous requests cannot read or update either table.
+- A signed-in non-staff account cannot read or update restaurant tables.
+- A staff member can read tables and change status, but cannot change capacity,
+  add tables, or grant membership.
+- Two signed-in browsers receive status changes; conflicting version updates
+  affect at most one row and prompt the losing editor to retry.
+- Removing membership prevents subsequent reads/writes.
+- Disconnecting the network surfaces stale data and disables edits.
+
+Database policies and cross-device behavior require a real Supabase project;
+they cannot be verified by the local demo.
+
+References: [Supabase Auth](https://supabase.com/docs/guides/auth),
+[Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security).
