@@ -28,16 +28,19 @@ No advertising features, session recordings or heatmaps are enabled.
 5. In GA4 Admin > Events, use `reservation_review` as an interim key event if
    desired. This means reviewed enquiry, never an approved booking.
 
-Events: `reservation_open`, `reservation_start`, `reservation_review`,
+Events: `reservation_open`, `reservation_start`, `reservation_review`, `reservation_submitted`,
 `reservation_whatsapp_handoff`, `reservation_copy`, `menu_category`, `gallery_open`,
 `instagram_click`, `scroll_depth`. Scroll milestones are 25/50/75/100% once per
 page. Only fixed menu categories and scroll percentages are event properties.
 Event totals count repeated actions; the dashboard conversion proxy uses sessions
 with a reviewed enquiry divided by all public-site sessions over the same period.
 
-The future pending-request/approval system must emit successful submission and
-approval events after committed server writes. Neither exists yet; an outbound
-WhatsApp click cannot establish either outcome.
+`reservation_submitted` is emitted only after a successful database response for
+a pending request. The staff report shows sessions containing this event divided
+by all public-site sessions. Use it as a GA4 key event for submitted requests,
+not confirmed reservations. Approval is a staff/database action and is not sent
+to visitor GA4. Legacy WhatsApp handoff/copy events may appear in historical data;
+the new booking form does not emit them.
 
 ## Reports inside the private staff dashboard
 

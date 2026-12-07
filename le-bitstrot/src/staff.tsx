@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createClient, type Session } from '@supabase/supabase-js';
+import { type Session } from '@supabase/supabase-js';
+import { supabase as db } from './supabase';
 import './staff.css';
 import StaffAnalytics from './StaffAnalytics';
+import StaffReservations from './StaffReservations';
 
 type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
 type Table = { id: number; seats: number; status: Status; version: number };
 const labels: Record<Status, string> = { available: 'Disponível', reserved: 'Reservada', occupied: 'Ocupada', unavailable: 'Indisponível' };
 const seed = (): Table[] => [2, 2, 4, 4, 4, 6, 6].map((seats, i) => ({ id: i + 1, seats, status: 'available', version: 0 }));
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const db = url && key ? createClient(url, key) : null;
 
 function Staff() {
   const [session, setSession] = useState<Session | null>(null);
@@ -83,6 +82,7 @@ function Staff() {
     <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
     {!active ? <main className="staff-login"><p>Gestão da sala</p><h1>Bem-vindo à equipa.</h1><p>Consulte e atualize a disponibilidade das mesas.</p>
       {db ? <form onSubmit={async event => {
+        if (!db) return;
         event.preventDefault(); setBusy(true); setError('');
         try { const { error } = await db.auth.signInWithPassword({ email, password }); if (error) setError('Não foi possível entrar. Verifique o email e a palavra-passe.'); else setPassword(''); }
         catch { setError('Não foi possível ligar ao serviço.'); } finally { setBusy(false); }
@@ -98,6 +98,7 @@ function Staff() {
       <p className="staff-help">Selecione uma mesa para atualizar o estado. “Reservada” é uma marcação manual para o serviço atual.</p>
       <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${row.status}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${labels[row.status]}`}><span className="staff-status">{labels[row.status]}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
       {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
+      <StaffReservations client={db} demo={demo}/>
       <StaffAnalytics client={db} demo={demo}/>
     </main>}
   </div>;

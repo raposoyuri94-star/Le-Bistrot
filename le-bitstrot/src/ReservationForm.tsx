@@ -1,63 +1,106 @@
 import { useEffect, useRef, useState } from 'react';
 import { trackEvent } from './analytics';
-import { reservationMessage, reservationWhatsAppUrl, restaurantNow, validateReservation, type Reservation } from './reservation';
+import { restaurantNow, validateReservation, type Reservation } from './reservation';
+import { supabase } from './supabase';
+import Turnstile from './Turnstile';
+import './booking.css';
 
+type AvailableTable = { id: number; seats: number; available: boolean };
+type Receipt = { id: string; status: string; hold_until: string; table_id: number };
+async function callBooking(body: object) {
+  if (!supabase) throw new Error('As reservas online ainda não estão configuradas.');
+  const { data, error } = await supabase.functions.invoke('booking', { body });
+  if (error) {
+    let message = 'Não foi possível contactar o serviço de reservas. Tente novamente.';
+    try { message = (await error.context.json()).error || message; } catch { /* Network failure. */ }
+    throw Object.assign(new Error(message), { status: error.context?.status });
+  }
+  return data;
+}
 export default function ReservationForm() {
   const [request, setRequest] = useState<Reservation>({ name: '', phone: '', date: '', time: '', guests: 2, notes: '' });
+  const [tables, setTables] = useState<AvailableTable[]>([]);
+  const [table, setTable] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
   const [review, setReview] = useState(false);
   const [error, setError] = useState('');
-  const [copyStatus, setCopyStatus] = useState('');
-  const [opened, setOpened] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [token, setToken] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const id = useRef(crypto.randomUUID());
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
-  useEffect(() => { heading.current?.focus(); }, [review]);
+  const attemptedTable = useRef<number | null>(null);
+  const start = request.date && request.time ? `${request.date}T${request.time}:00+02:00` : '';
+  useEffect(() => { heading.current?.focus(); }, [review, receipt]);
+  useEffect(() => {
+    setLoaded(false); setAvailabilityError(''); setTable(null);
+    if (!start || !Number.isFinite(new Date(start).getTime()) || new Date(start) <= new Date() || receipt) return;
+    let active = true, pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const data = await callBooking({ action: 'availability', start, guests: request.guests });
+        if (!active) return;
+        setTables(data.tables); setLoaded(true); setAvailabilityError('');
+        setTable(current => current === attemptedTable.current || data.tables.some((row: AvailableTable) => row.id === current && row.available) ? current : null);
+      } catch (error) { if (active) { setLoaded(false); setAvailabilityError((error as Error).message); } }
+      finally { pending = false; }
+    };
+    void refresh(); const timer = window.setInterval(() => { void refresh(); }, 10000);
+    return () => { active = false; clearInterval(timer); };
+  }, [start, request.guests, receipt]);
   const update = <K extends keyof Reservation>(key: K, value: Reservation[K]) => {
     if (!started.current) { trackEvent('reservation_start'); started.current = true; }
-    setRequest(previous => ({ ...previous, [key]: value }));
-    setError('');
+    attemptedTable.current = null; id.current = crypto.randomUUID(); setRequest(previous => ({ ...previous, [key]: value })); setError('');
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(reservationMessage(request)); trackEvent('reservation_copy'); setCopyStatus('Pedido copiado. Pode colá-lo na conversa com o restaurante.'); }
-    catch { setCopyStatus('Não foi possível copiar. Selecione e copie o texto do pedido abaixo.'); }
+  const submit = async () => {
+    const validation = validateReservation(request);
+    if (validation || !table || !loaded) { setError(validation || 'Escolha uma mesa disponível.'); return; }
+    if (!/^\+[1-9]\d{6,14}$/.test(request.phone.replace(/[\s().-]/g, ''))) { setError('Inclua + e o indicativo do país no telefone.'); return; }
+    setBusy(true); setError('');
+    attemptedTable.current = table;
+    try {
+      const saved = await callBooking({ action: 'submit', id: id.current, table, start, name: request.name.trim(), phone: request.phone.replace(/[\s().-]/g, ''), guests: request.guests, notes: request.notes.trim(), consent, token });
+      setReceipt({ ...saved, table_id: table });
+      if (saved.status === 'pending') trackEvent('reservation_submitted');
+    } catch (error) {
+      if ((error as Error & { status?: number }).status === 409) { attemptedTable.current = null; setTable(null); }
+      setError((error as Error).message); setToken(''); setAttempt(value => value + 1);
+    }
+    finally { setBusy(false); }
   };
-  const openWhatsApp = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const message = validateReservation(request);
-    if (message) { event.preventDefault(); setError(message); return; }
-    setOpened(true);
-    trackEvent('reservation_whatsapp_handoff');
-  };
+  if (receipt) return <>
+    <h2 id="booking-title" ref={heading} tabIndex={-1}>{receipt.status === 'pending' ? 'Pedido recebido' : receipt.status === 'approved' ? 'Reserva aprovada' : 'Estado do pedido'}</h2>
+    <p className="booking-intro">{receipt.status === 'pending' ? 'O pedido aguarda aprovação da equipa. Ainda não é uma reserva confirmada.' : receipt.status === 'approved' ? 'A equipa aprovou a sua reserva.' : 'Este pedido já não está pendente. Contacte o restaurante antes de fazer um novo pedido.'}</p>
+    <dl className="reservation-summary"><div><dt>Referência</dt><dd>{receipt.id}</dd></div><div><dt>Mesa</dt><dd>{receipt.table_id}</dd></div><div><dt>Visita</dt><dd>{request.date} · {request.time} · {request.guests} pessoas</dd></div></dl>
+    {receipt.status === 'pending' && <p className="booking-notice">A equipa deve decidir até {new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(receipt.hold_until))}, hora de Moçambique. Depois desse prazo, o pedido expira.</p>}
+    <p className="field-help">{consent ? 'Se a equipa aprovar, a confirmação será enviada para o seu WhatsApp quando o serviço de mensagens estiver ativo.' : 'Não autorizou mensagens WhatsApp. Aguarde contacto direto da equipa.'}</p>
+  </>;
   return <>
-    <h2 id="booking-title" ref={heading} tabIndex={-1}>{review ? 'Rever o pedido' : 'Reservar mesa'}</h2>
-    <p className="booking-intro">{review ? 'Confira os detalhes antes de enviar ao restaurante.' : 'Escolha os detalhes da sua visita. O pedido será enviado por si através do WhatsApp.'}</p>
+    <h2 id="booking-title" ref={heading} tabIndex={-1}>{review ? 'Rever o pedido' : 'Escolher uma mesa'}</h2>
+    <p className="booking-intro">{review ? 'Confira os detalhes. A reserva depende da aprovação da equipa.' : 'Escolha a data, a hora e uma mesa disponível. Envie o pedido aqui no site.'}</p>
     {review ? <>
-      <dl className="reservation-summary">
-        <div><dt>Nome</dt><dd>{request.name.trim()}</dd></div>
-        <div><dt>Telefone</dt><dd>{request.phone.trim()}</dd></div>
-        <div><dt>Data</dt><dd>{new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${request.date}T12:00:00Z`))}</dd></div>
-        <div><dt>Hora</dt><dd>{request.time} · Moçambique</dd></div>
-        <div><dt>Pessoas</dt><dd>{request.guests}</dd></div>
-        {request.notes.trim() && <div><dt>Observações</dt><dd>{request.notes.trim()}</dd></div>}
-      </dl>
-      <p className="booking-notice">A reserva só fica confirmada após resposta do restaurante. Os horários pedidos estão sujeitos a disponibilidade.</p>
+      <dl className="reservation-summary"><div><dt>Mesa</dt><dd>{table ?? 'Selecione outra mesa'}</dd></div><div><dt>Nome</dt><dd>{request.name}</dd></div><div><dt>Telefone</dt><dd>{request.phone}</dd></div><div><dt>Visita</dt><dd>{request.date} · {request.time} · Moçambique</dd></div><div><dt>Pessoas</dt><dd>{request.guests}</dd></div>{request.notes && <div><dt>Observações</dt><dd>{request.notes}</dd></div>}</dl>
+      <label className="booking-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={event => { setConsent(event.target.checked); id.current = crypto.randomUUID(); }}/><span>Quero receber a confirmação desta reserva pelo WhatsApp após aprovação.</span></label>
+      <Turnstile key={attempt} onToken={setToken}/>
+      {(error || availabilityError) && <p role="alert" className="booking-error">{error || availabilityError}</p>}
+      <div className="booking-actions"><button className="button olive" disabled={busy || !token || !loaded || !table} onClick={() => void submit()}>{busy ? 'A enviar…' : 'Enviar pedido de reserva'}</button><button className="booking-secondary" disabled={busy} onClick={() => { setReview(false); setToken(''); setError(''); }}>Editar pedido</button></div>
+    </> : <form onSubmit={event => { event.preventDefault(); const message = validateReservation(request); setError(message); if (!message && table && loaded) { trackEvent('reservation_review'); setReview(true); } }}>
+      <div className="form-row"><label>Data<input required type="date" min={restaurantNow().date} value={request.date} onChange={event => update('date', event.target.value)}/></label><label>Hora<input required type="time" value={request.time} onChange={event => update('time', event.target.value)}/></label></div>
+      <p className="field-help">Hora de Moçambique. O horário e a duração da visita são verificados ao escolher a mesa.</p>
+      <label>Pessoas<select value={request.guests} onChange={event => update('guests', Number(event.target.value))}>{Array.from({ length: 20 }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count}</option>)}</select></label>
+      <fieldset className="booking-tables"><legend>Escolha a mesa</legend>{loaded ? <><div>{tables.map(row => <button key={row.id} type="button" disabled={!row.available} aria-pressed={table === row.id} onClick={() => { setTable(row.id); id.current = crypto.randomUUID(); }}><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span>{row.available ? table === row.id ? 'Selecionada' : 'Disponível' : 'Indisponível'}</span></button>)}</div>{!tables.some(row => row.available) && <p>Nenhuma mesa disponível para este horário e grupo. Experimente outra hora.</p>}</> : <p role="status">{availabilityError || (start ? 'A consultar disponibilidade…' : 'Escolha uma data e hora para consultar as mesas.')}</p>}</fieldset>
+      <label>Nome<input required autoComplete="name" maxLength={100} value={request.name} onChange={event => update('name', event.target.value)}/></label>
+      <label>Telefone / WhatsApp<input required type="tel" autoComplete="tel" maxLength={25} placeholder="+258…" value={request.phone} onChange={event => update('phone', event.target.value)}/></label>
+      <label>Observações (opcional)<textarea maxLength={500} rows={3} value={request.notes} onChange={event => update('notes', event.target.value)}/></label>
       {error && <p className="booking-error" role="alert">{error}</p>}
-      <div className="booking-actions"><a className="button olive" href={reservationWhatsAppUrl(request)} target="_blank" rel="noopener noreferrer" onClick={openWhatsApp}>Enviar pelo WhatsApp</a><button className="booking-secondary" onClick={() => { setReview(false); setOpened(false); setError(''); setCopyStatus(''); }}>Editar pedido</button></div>
-      {opened && <p className="booking-notice" role="status">Envie a mensagem na conversa do WhatsApp e aguarde a confirmação. Se a aplicação não abriu, pode copiar o pedido abaixo.</p>}
-      <details className="request-details"><summary>Copiar o pedido</summary><textarea aria-label="Texto do pedido para copiar" readOnly value={reservationMessage(request)} rows={10}/><button className="booking-secondary" onClick={copy}>Copiar texto</button><p role="status">{copyStatus}</p></details>
-    </> : <form onSubmit={event => {
-      event.preventDefault();
-      const message = validateReservation(request);
-      setError(message);
-      if (!message) { trackEvent('reservation_review'); setReview(true); }
-    }}>
-      <label>Nome<input required autoComplete="name" maxLength={100} value={request.name} onChange={event => update('name', event.target.value)} placeholder="Nome completo"/></label>
-      <label>Telefone / WhatsApp<input required type="tel" autoComplete="tel" maxLength={25} value={request.phone} onChange={event => update('phone', event.target.value)} placeholder="Número com indicativo do país"/></label>
-      <div className="form-row"><label>Data<input required type="date" min={restaurantNow().date} value={request.date} onChange={event => update('date', event.target.value)}/></label><label>Hora pretendida<input required type="time" value={request.time} onChange={event => update('time', event.target.value)}/></label></div>
-      <p className="field-help">Data e hora de Moçambique. A disponibilidade será confirmada pelo restaurante.</p>
-      <label>Pessoas<select value={request.guests} onChange={event => update('guests', Number(event.target.value))}>{Array.from({ length: 20 }, (_, index) => index + 1).map(count => <option key={count} value={count}>{count} {count === 1 ? 'pessoa' : 'pessoas'}</option>)}</select></label>
-      <label>Observações (opcional)<textarea maxLength={500} rows={3} value={request.notes} onChange={event => update('notes', event.target.value)} placeholder="Alergias, preferências ou ocasião especial"/></label>
-      {error && <p className="booking-error" role="alert">{error}</p>}
-      <button className="button olive" type="submit">Rever pedido</button>
-      <p className="field-help">Os dados preenchidos só são partilhados com o WhatsApp quando abrir a conversa. Nenhuma mesa é reservada automaticamente.</p>
+      <button className="button olive" disabled={!loaded || !table} type="submit">Rever pedido</button>
+      <p className="field-help">Os dados serão guardados para a equipa gerir o pedido. <a href={`${import.meta.env.BASE_URL}privacidade.html`}>Privacidade</a></p>
     </form>}
   </>;
 }

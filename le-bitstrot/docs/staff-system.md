@@ -12,11 +12,10 @@ Without backend configuration, an explicitly labelled in-memory demonstration
 is available. It contains no real data, resets when closed or reloaded, and
 does not synchronize. Demo mode is not offered when a backend is configured.
 
-This is the first staff availability board, not a completed reservation engine.
-No guest data is stored. Scheduled reservations, party assignment, opening hours,
-turn durations, double-booking protection and customer-facing availability are
-still to be implemented. The existing WhatsApp request flow remains active.
-The board does not infer physical occupancy: staff must keep statuses current.
+The scheduled booking flow is described in [booking-system.md](./booking-system.md).
+It adds guest requests, table selection, overlap protection and staff approvals
+after a second migration and function deployment. The physical table board does
+not infer occupancy: staff must keep statuses current.
 
 ## Connect Supabase
 

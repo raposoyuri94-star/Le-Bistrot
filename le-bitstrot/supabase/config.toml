@@ -1,0 +1,7 @@
+project_id = "le-bistrot"
+
+[functions.booking]
+verify_jwt = false
+
+[functions.staff-reservations]
+verify_jwt = true

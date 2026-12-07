@@ -5,3 +5,6 @@ dist
 .env
 .env.*
 !.env.example
+.playwright-results
+playwright-report
+supabase/.temp

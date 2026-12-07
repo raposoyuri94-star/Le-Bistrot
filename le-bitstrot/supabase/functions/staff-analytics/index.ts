@@ -34,7 +34,7 @@ Deno.serve(async (request: Request) => {
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${encode(new Uint8Array(signature))}` }), signal: AbortSignal.timeout(10000) });
     if (!tokenResponse.ok) return reply({ error: 'Analytics connection failed' }, 502);
     const token = await tokenResponse.json();
-    const events = ['reservation_open', 'reservation_start', 'reservation_review', 'reservation_whatsapp_handoff', 'reservation_copy', 'menu_category', 'gallery_open', 'instagram_click', 'scroll_depth'];
+    const events = ['reservation_open', 'reservation_start', 'reservation_review', 'reservation_submitted', 'reservation_whatsapp_handoff', 'reservation_copy', 'menu_category', 'gallery_open', 'instagram_click', 'scroll_depth'];
     const siteFilter = { andGroup: { expressions: [
       { filter: { fieldName: 'hostName', stringFilter: { matchType: 'EXACT', value: siteHost } } },
       { filter: { fieldName: 'pagePath', stringFilter: { matchType: 'BEGINS_WITH', value: sitePath } } },
@@ -50,15 +50,15 @@ Deno.serve(async (request: Request) => {
     };
     const eventFilter = { andGroup: { expressions: [siteFilter, { filter: { fieldName: 'eventName', inListFilter: { values: events } } }] } };
     const reviewFilter = { andGroup: { expressions: [siteFilter, { filter: { fieldName: 'eventName', stringFilter: { matchType: 'EXACT', value: 'reservation_review' } } }] } };
-    const [overview, behavior, pages, reviews] = await Promise.all([
+    const [overview, behavior, pages, reviews, submissions] = await Promise.all([
       run(['activeUsers', 'sessions', 'screenPageViews', 'engagementRate']), run(['eventCount'], ['eventName'], eventFilter),
-      run(['screenPageViews'], ['pagePath'], siteFilter, 10), run(['sessions'], [], reviewFilter),
+      run(['screenPageViews'], ['pagePath'], siteFilter, 10), run(['sessions'], [], reviewFilter), run(['sessions'], [], { andGroup: { expressions: [siteFilter, { filter: { fieldName: 'eventName', stringFilter: { matchType: 'EXACT', value: 'reservation_submitted' } } }] } }),
     ]);
     const values = overview.rows?.[0]?.metricValues || [];
     const number = (index: number) => Number(values[index]?.value || 0);
     const counts = new Map((behavior.rows || []).map((row: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }) => [row.dimensionValues[0].value, Number(row.metricValues[0].value)]));
     const reviewSessions = Number(reviews.rows?.[0]?.metricValues?.[0]?.value || 0);
-    return reply({ users: number(0), sessions: number(1), views: number(2), engagementRate: number(3), reviewSessionRate: number(1) ? reviewSessions / number(1) : 0,
+    return reply({ users: number(0), sessions: number(1), views: number(2), engagementRate: number(3), reviewSessionRate: number(1) ? reviewSessions / number(1) : 0, submissionSessionRate: number(1) ? Number(submissions.rows?.[0]?.metricValues?.[0]?.value || 0) / number(1) : 0,
       events: events.map(name => ({ name, count: counts.get(name) || 0 })),
       pages: (pages.rows || []).map((row: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }) => ({ path: row.dimensionValues[0].value, views: Number(row.metricValues[0].value) })), generatedAt: new Date().toISOString(),
     });
