@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient, type Session } from '@supabase/supabase-js';
 import './staff.css';
+import StaffAnalytics from './StaffAnalytics';
 
 type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
 type Table = { id: number; seats: number; status: Status; version: number };
@@ -97,6 +98,7 @@ function Staff() {
       <p className="staff-help">Selecione uma mesa para atualizar o estado. “Reservada” é uma marcação manual para o serviço atual.</p>
       <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${row.status}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${labels[row.status]}`}><span className="staff-status">{labels[row.status]}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
       {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
+      <StaffAnalytics client={db} demo={demo}/>
     </main>}
   </div>;
 }

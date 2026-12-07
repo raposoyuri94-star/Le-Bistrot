@@ -34,8 +34,8 @@ The board does not infer physical occupancy: staff must keep statuses current.
 5. Copy `.env.example` to `.env.local`, fill in the project URL and its public
    publishable key, and restart Vite. Never put a service-role/secret key in
    browser environment variables. Production hosting needs these same two
-   variables at build time; the current GitHub Pages workflow is not yet wired
-   to inject them.
+   variables at build time. The GitHub Pages workflow reads repository Actions
+   variables with these same names.
 6. Sign in at `staff.html`. Approved users share database changes through
    Supabase Realtime, with a ten-second refresh as a fallback. The last successful
    refresh time is shown. Offline/error states disable edits. Concurrent writes
