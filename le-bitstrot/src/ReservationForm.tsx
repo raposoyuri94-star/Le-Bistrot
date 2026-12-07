@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { trackEvent } from './analytics';
 import { reservationMessage, reservationWhatsAppUrl, restaurantNow, validateReservation, type Reservation } from './reservation';
 
 export default function ReservationForm() {
@@ -8,19 +9,22 @@ export default function ReservationForm() {
   const [copyStatus, setCopyStatus] = useState('');
   const [opened, setOpened] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const started = useRef(false);
   useEffect(() => { heading.current?.focus(); }, [review]);
   const update = <K extends keyof Reservation>(key: K, value: Reservation[K]) => {
+    if (!started.current) { trackEvent('reservation_start'); started.current = true; }
     setRequest(previous => ({ ...previous, [key]: value }));
     setError('');
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(reservationMessage(request)); setCopyStatus('Pedido copiado. Pode colá-lo na conversa com o restaurante.'); }
+    try { await navigator.clipboard.writeText(reservationMessage(request)); trackEvent('reservation_copy'); setCopyStatus('Pedido copiado. Pode colá-lo na conversa com o restaurante.'); }
     catch { setCopyStatus('Não foi possível copiar. Selecione e copie o texto do pedido abaixo.'); }
   };
   const openWhatsApp = (event: React.MouseEvent<HTMLAnchorElement>) => {
     const message = validateReservation(request);
     if (message) { event.preventDefault(); setError(message); return; }
     setOpened(true);
+    trackEvent('reservation_whatsapp_handoff');
   };
   return <>
     <h2 id="booking-title" ref={heading} tabIndex={-1}>{review ? 'Rever o pedido' : 'Reservar mesa'}</h2>
@@ -43,7 +47,7 @@ export default function ReservationForm() {
       event.preventDefault();
       const message = validateReservation(request);
       setError(message);
-      if (!message) setReview(true);
+      if (!message) { trackEvent('reservation_review'); setReview(true); }
     }}>
       <label>Nome<input required autoComplete="name" maxLength={100} value={request.name} onChange={event => update('name', event.target.value)} placeholder="Nome completo"/></label>
       <label>Telefone / WhatsApp<input required type="tel" autoComplete="tel" maxLength={25} value={request.phone} onChange={event => update('phone', event.target.value)} placeholder="Número com indicativo do país"/></label>

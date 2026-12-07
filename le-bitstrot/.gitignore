@@ -2,3 +2,7 @@ node_modules
 .npm-cache
 dist
 *.tsbuildinfo
+
+.env
+.env.*
+!.env.example

@@ -4,6 +4,8 @@ import { Instagram, Menu, X } from 'lucide-react';
 import './style.css';
 import ReservationForm from './ReservationForm';
 import LegalPage from './LegalPage';
+import AnalyticsConsent from './AnalyticsConsent';
+import { trackEvent } from './analytics';
 
 const baseUrl = import.meta.env.BASE_URL;
 const siteUrl = (path: string) => baseUrl + path.replace(/^\//, '');
@@ -60,6 +62,7 @@ function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [course, setCourse] = useState<Course>('Pratos principais');
   const [booking, setBooking] = useState(false);
+  const openBooking = () => { trackEvent('reservation_open'); setBooking(true); };
   useEffect(() => {
     const element = document.querySelector<HTMLElement>('.site-header');
     if (!element) return;
@@ -88,8 +91,9 @@ function App() {
     document.addEventListener('keydown', keyboard);
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener('keydown', keyboard); previous?.focus(); };
   }, [booking, selectedPhoto !== null]);
-  const header = <header><a href={siteUrl("/")} className="wordmark header-brand"><span className="header-brand-name">Le Bistrot</span></a><nav className={navOpen ? 'open' : ''} aria-label="Navegação principal">{[['Sobre nós', '/historia.html'], ['Menu', '/#menu'], ['Galeria', '/gallery.html'], ['À mesa', '/#table']].map(([text, link]) => <a key={link} href={siteUrl(link)} aria-current={(isGallery && link === '/gallery.html') || (isStory && link === '/historia.html') ? 'page' : undefined} onClick={() => setNavOpen(false)}>{text}</a>)}</nav><button className="book-top" onClick={() => setBooking(true)}>Reservar mesa</button><button className="mobile-toggle" aria-label={navOpen ? 'Fechar navegação' : 'Abrir navegação'} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X/> : <Menu/>}</button></header>;
+  const header = <header><a href={siteUrl("/")} className="wordmark header-brand"><span className="header-brand-name">Le Bistrot</span></a><nav className={navOpen ? 'open' : ''} aria-label="Navegação principal">{[['Sobre nós', '/historia.html'], ['Menu', '/#menu'], ['Galeria', '/gallery.html'], ['À mesa', '/#table']].map(([text, link]) => <a key={link} href={siteUrl(link)} aria-current={(isGallery && link === '/gallery.html') || (isStory && link === '/historia.html') ? 'page' : undefined} onClick={() => setNavOpen(false)}>{text}</a>)}</nav><button className="book-top" onClick={openBooking}>Reservar mesa</button><button className="mobile-toggle" aria-label={navOpen ? 'Fechar navegação' : 'Abrir navegação'} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X/> : <Menu/>}</button></header>;
   return <>
+    <AnalyticsConsent/>
     {showIntro && <div className="welcome-screen" role="status" aria-label="Bem-vindo ao Le Bistrot">
       <img className="welcome-logo" src={siteUrl('/le-bistrot-logo.png')} alt="" width="970" height="943" fetchPriority="high"/>
       <p className="welcome-name">Le Bistrot</p>
@@ -102,10 +106,10 @@ function App() {
     <section className="hero" id="home">
       <img className="hero-photo" src={siteUrl("/photos/terrace-hero-enhanced.png")} fetchPriority="high" decoding="async" width="1672" height="941" alt="Esplanada do Le Bistrot com bancos às riscas amarelas, plantas e mesas postas" />
       <div className="shade" />
-      <main className="hero-content"><h1>Le Bistrot</h1><p>Cozinha francesa, brunch e bebidas<br/>na nossa esplanada ao sol.</p><div className="hero-actions"><button className="button ivory" onClick={() => setBooking(true)}>Reservar mesa</button><a className="menu-link" href="#menu">Ver menu</a></div></main>
+      <main className="hero-content"><h1>Le Bistrot</h1><p>Cozinha francesa, brunch e bebidas<br/>na nossa esplanada ao sol.</p><div className="hero-actions"><button className="button ivory" onClick={openBooking}>Reservar mesa</button><a className="menu-link" href="#menu">Ver menu</a></div></main>
     </section>
     <section className="welcome"><p className="small-label">A nossa casa</p><h2>Bem-vindo ao<br/>Le Bistrot.</h2><p className="intro">Bife com batatas fritas, brunch e um copo de vinho. Sente-se na nossa esplanada às riscas amarelas para uma refeição entre amigos.</p></section>
-    <section className="menu-section" id="menu"><div className="menu-image"><img src={siteUrl("/photos/steak-and-wine.png")} alt="Bife fatiado com molho de ervas, batatas fritas e um copo de vinho tinto no Le Bistrot" loading="lazy"/></div><div className="menu-content"><p className="small-label">Da nossa cozinha</p><h2>O nosso menu</h2><p>Clássicos franceses, pratos da estação e sobremesas.</p><div className="tabs" role="tablist" aria-label="Categorias do menu">{(Object.keys(dishes) as Course[]).map(c => <button key={c} role="tab" aria-selected={course === c} onClick={() => setCourse(c)}>{c}</button>)}</div><div role="tabpanel" aria-label={course}>{dishes[course].map(([name, desc, price]) => <div className="dish" key={name}><div><h3>{name}</h3><p>{desc}</p></div><span className="dish-price">{formatPrice(price)}</span></div>)}</div><p className="menu-note">Valores ilustrativos em meticais (MZN), sujeitos a confirmação. Informe-nos sobre eventuais alergias alimentares.</p></div></section>
+    <section className="menu-section" id="menu"><div className="menu-image"><img src={siteUrl("/photos/steak-and-wine.png")} alt="Bife fatiado com molho de ervas, batatas fritas e um copo de vinho tinto no Le Bistrot" loading="lazy"/></div><div className="menu-content"><p className="small-label">Da nossa cozinha</p><h2>O nosso menu</h2><p>Clássicos franceses, pratos da estação e sobremesas.</p><div className="tabs" role="tablist" aria-label="Categorias do menu">{(Object.keys(dishes) as Course[]).map(c => <button key={c} role="tab" aria-selected={course === c} onClick={() => { setCourse(c); trackEvent('menu_category', c); }}>{c}</button>)}</div><div role="tabpanel" aria-label={course}>{dishes[course].map(([name, desc, price]) => <div className="dish" key={name}><div><h3>{name}</h3><p>{desc}</p></div><span className="dish-price">{formatPrice(price)}</span></div>)}</div><p className="menu-note">Valores ilustrativos em meticais (MZN), sujeitos a confirmação. Informe-nos sobre eventuais alergias alimentares.</p></div></section>
     <section className="moments-section" aria-labelledby="moments-title">
       <div className="moments-heading"><h2 id="moments-title">À sua maneira</h2><p>Uma mesa na esplanada, algo para comer e tempo para ficar.</p></div>
       <div className="moments-layout"><article><img src={siteUrl("/photos/brunch.png")} alt="Tostas de abacate com ovos e bebidas frescas" loading="lazy" width="1164" height="1351"/><h3>Brunch à mesa</h3><p>Ovos, tostas e croissants. Para quem prefere começar a refeição sem pressa.</p></article><article><img src={siteUrl("/photos/cocktails.png")} alt="Bebidas de fruta com hortelã junto aos bancos às riscas amarelas" loading="lazy" width="804" height="906"/><h3>Um copo na esplanada</h3><p>Entre as riscas amarelas e o verde das plantas, escolha uma bebida e ponha a conversa em dia.</p></article></div>
@@ -118,14 +122,14 @@ function App() {
       <div className="story-copy"><h1 id="story-title">A nossa história</h1><p>O nome Le Bistrot traz consigo uma referência à mesa francesa: pratos conhecidos, um copo de vinho e espaço para conversar.</p><p>Aqui, essa inspiração encontra-se nos detalhes. Nas ilustrações das paredes, nas riscas amarelas dos bancos e na mesa posta para receber quem chega.</p><p>É este o ambiente da nossa casa. Entre um brunch, um almoço e uma sobremesa para partilhar, convidamo-lo a conhecer o Le Bistrot à sua maneira.</p><a className="text-link" href={siteUrl("/gallery.html")}>Conhecer o espaço</a></div>
     </main>
     </>}
-    {isGallery && <main className="gallery-section gallery-page" id="gallery"><div className="gallery-heading"><div><h1>Galeria</h1></div><p>Os pratos, as bebidas e a esplanada.</p></div><div className="photo-grid">{photos.map(([file, alt], index) => <button className="gallery-photo" key={file} aria-label={'Ampliar: ' + alt} onClick={() => setSelectedPhoto(index)}><img src={siteUrl('/photos/') + file + '.png'} alt={alt} loading="lazy" width="780" height="950"/></button>)}</div></main>}
+    {isGallery && <main className="gallery-section gallery-page" id="gallery"><div className="gallery-heading"><div><h1>Galeria</h1></div><p>Os pratos, as bebidas e a esplanada.</p></div><div className="photo-grid">{photos.map(([file, alt], index) => <button className="gallery-photo" key={file} aria-label={'Ampliar: ' + alt} onClick={() => { setSelectedPhoto(index); trackEvent('gallery_open'); }}><img src={siteUrl('/photos/') + file + '.png'} alt={alt} loading="lazy" width="780" height="950"/></button>)}</div></main>}
     {selectedPhoto !== null && <div className="modal-backdrop" onClick={() => setSelectedPhoto(null)}><section className="modal photo-modal" role="dialog" aria-modal="true" aria-label="Galeria de fotografias" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar fotografia" onClick={() => setSelectedPhoto(null)}><X/></button><img src={siteUrl('/photos/') + photos[selectedPhoto][0] + '.png'} alt={photos[selectedPhoto][1]}/><div className="photo-controls"><button onClick={() => setSelectedPhoto((selectedPhoto + photos.length - 1) % photos.length)}>Anterior</button><p>{photos[selectedPhoto][1]}<span>{selectedPhoto + 1} / {photos.length}</span></p><button onClick={() => setSelectedPhoto((selectedPhoto + 1) % photos.length)}>Seguinte</button></div></section></div>}
-    {isHome && <section className="table-section" id="table"><h2>Junte-se à nossa mesa.</h2><p>Planeie o seu próximo almoço ou jantar no Le Bistrot.</p><button className="button olive" onClick={() => setBooking(true)}>Reservar mesa</button></section>}
+    {isHome && <section className="table-section" id="table"><h2>Junte-se à nossa mesa.</h2><p>Planeie o seu próximo almoço ou jantar no Le Bistrot.</p><button className="button olive" onClick={openBooking}>Reservar mesa</button></section>}
     <footer className="site-footer">
       <div className="footer-main">
         <a className="wordmark footer-brand" href={siteUrl("/")}><img className="brand-logo" src={siteUrl("/le-bistrot-logo.png")} alt="Le Bistrot" width="970" height="943"/><span>Le Bistrot</span></a>
         <p className="footer-description">Cozinha francesa, brunch e bebidas.<br/>Uma mesa na nossa esplanada.</p>
-        <a className="footer-instagram" href="https://www.instagram.com/lebistrot_byck/" target="_blank" rel="noopener noreferrer"><Instagram size={22} aria-hidden="true"/><span><span className="footer-social-label">Siga-nos no Instagram</span><strong>@lebistrot_byck</strong></span></a>
+        <a className="footer-instagram" onClick={() => trackEvent('instagram_click')} href="https://www.instagram.com/lebistrot_byck/" target="_blank" rel="noopener noreferrer"><Instagram size={22} aria-hidden="true"/><span><span className="footer-social-label">Siga-nos no Instagram</span><strong>@lebistrot_byck</strong></span></a>
       </div>
       <div className="footer-bottom">
         <p className="footer-copyright">© 2026 Le Bistrot. Todos os direitos reservados.</p>

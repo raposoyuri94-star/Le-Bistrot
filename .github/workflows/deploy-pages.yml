@@ -28,6 +28,8 @@ jobs:
         working-directory: le-bitstrot
       - run: npm run build
         working-directory: le-bitstrot
+        env:
+          VITE_GA4_MEASUREMENT_ID: ${{ vars.VITE_GA4_MEASUREMENT_ID }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
