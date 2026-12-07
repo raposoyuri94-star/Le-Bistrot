@@ -13,7 +13,7 @@
 
 .story-page{padding-top:70px;min-height:70vh}.story-copy h1{font-size:clamp(44px,5vw,72px);letter-spacing:-1px;margin-bottom:30px}@media(max-width:760px){.story-page{padding-top:35px}.story-copy h1{margin-bottom:22px}}
 
-.site-header{position:fixed;inset:0 0 auto;z-index:5;background:#344a3a;color:#fffaf0;box-shadow:0 3px 18px #0002}.header-spacer{height:var(--header-height,145px)}@media(max-width:760px){.site-header nav{top:100%}}
+.site-header{position:fixed;inset:0 0 auto;z-index:5;background:repeating-linear-gradient(90deg,#ebbc55 0 52px,#fff 52px 104px);color:#344a3a;box-shadow:0 3px 18px #0002}.site-header header{border-bottom:1px solid #344a3a30}.site-header .header-brand-name{color:#344a3a}.site-header nav{font-weight:500}.site-header .book-top{background:#344a3a;border-color:#344a3a;color:#fffaf0}.site-header .book-top:hover{background:#4e6851;border-color:#4e6851}.header-spacer{height:var(--header-height,145px)}@media(max-width:760px){.site-header nav{top:100%;background:#fff;color:#344a3a;border-bottom:1px solid #344a3a30}}
 
 footer .agency-credit{font-size:13px;line-height:1.6;color:#f7f3e8;white-space:nowrap}footer .agency-credit strong{font-weight:500;color:#ebbc55}
 
