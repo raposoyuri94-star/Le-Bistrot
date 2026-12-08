@@ -18,7 +18,7 @@ export default function Turnstile({ onToken }: { onToken: (token: string) => voi
     if (!sitekey) return;
     let active = true, widget: string | undefined;
     void loadScript().then(() => {
-      if (active && element.current) widget = window.turnstile!.render(element.current, { sitekey, action: 'booking', callback: (token: string) => { setError(''); callback.current(token); }, 'expired-callback': () => callback.current(''), 'error-callback': () => { callback.current(''); setError('A verificação falhou. Atualize a página para tentar novamente.'); } });
+      if (active && element.current) widget = window.turnstile!.render(element.current, { sitekey, action: 'booking', size: element.current.clientWidth < 300 ? 'compact' : 'flexible', callback: (token: string) => { setError(''); callback.current(token); }, 'expired-callback': () => callback.current(''), 'error-callback': () => { callback.current(''); setError('A verificação falhou. Atualize a página para tentar novamente.'); } });
     }).catch(() => { if (active) setError('Não foi possível carregar a verificação de segurança.'); });
     return () => { active = false; if (widget) window.turnstile?.remove(widget); };
   }, [sitekey]);

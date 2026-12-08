@@ -4,6 +4,7 @@ import { restaurantNow, validateReservation, type Reservation } from './reservat
 import { supabase } from './supabase';
 import Turnstile from './Turnstile';
 import './booking.css';
+import './booking-mobile.css';
 
 type AvailableTable = { id: number; seats: number; available: boolean };
 type Receipt = { id: string; status: string; hold_until: string; table_id: number };

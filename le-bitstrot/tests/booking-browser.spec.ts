@@ -24,10 +24,11 @@ test('customer choices refresh when the manager changes table availability', asy
   await expect(choice).toHaveAttribute('aria-pressed','true');
 });
 
-test('customer selects an available table and submits a pending request on the website', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+for (const width of [320,390]) {
+test(`customer books from the mobile reservation form (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
   let payload: Record<string, unknown> | null = null;
-  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({ contentType: 'application/javascript', body: 'window.turnstile={render:(el,options)=>{setTimeout(()=>options.callback("test-token"),0);return "test-widget"},remove:()=>{}};' }));
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({ contentType: 'application/javascript', body: 'window.turnstile={render:(el,options)=>{el.innerHTML=`<div style="width:${options.size==="compact"?150:300}px;height:65px;background:#e4eddf">Security verification</div>`;el.dataset.widgetSize=options.size;setTimeout(()=>options.callback("test-token"),0);return "test-widget"},remove:()=>{}};' }));
   await page.route('**/functions/v1/booking', async route => {
     const body = route.request().postDataJSON();
     if (body.action === 'availability') return route.fulfill({ json: { tables: [2,2,4,4,4,6,6].map((seats,i) => ({ id: i+1, seats, available: i !== 1 })) } });
@@ -52,12 +53,18 @@ test('customer selects an available table and submits a pending request on the w
   await page.screenshot({ path: test.info().outputPath('customer-mobile.png') });
   await dialog.getByRole('button', { name: 'Rever pedido' }).click();
   await dialog.getByRole('checkbox').check();
+  const checkbox = await dialog.getByRole('checkbox').boundingBox();
+  expect(checkbox?.width).toBe(20);
+  await expect(dialog.locator('[data-widget-size]')).toHaveAttribute('data-widget-size',width < 360 ? 'compact' : 'flexible');
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('customer-mobile-review.png') });
   await dialog.getByRole('button', { name: 'Enviar pedido de reserva' }).click();
   await expect(dialog.getByRole('heading', { name: 'Pedido recebido' })).toBeVisible();
   await expect(dialog.getByText(/Ainda não é uma reserva confirmada/)).toBeVisible();
   expect(payload).toMatchObject({ table: 3, guests: 2, consent: true, token: 'test-token' });
   expect(page.url()).toContain('127.0.0.1:5174');
 });
+}
 
 for (const notification of ['accepted','not_configured']) {
 test(`manager confirms a pending reservation on the website (${notification})`, async ({ page }) => {

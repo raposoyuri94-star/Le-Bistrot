@@ -138,7 +138,7 @@ function App() {
       </div>
       <p className="footer-demo">Site de demonstração. Menu e reservas ilustrativos.</p>
     </footer>
-    {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
+    {booking && <div className="modal-backdrop booking-backdrop" onClick={close}><section className="modal booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
     </div>
   </>;
 }
