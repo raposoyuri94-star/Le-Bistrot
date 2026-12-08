@@ -34,6 +34,7 @@ export default function ReservationForm() {
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
   const attemptedTable = useRef<number | null>(null);
+  const tableChoices = Array.from({ length: 7 }, (_, index) => tables.find(row => row.id === index + 1) ?? { id: index + 1, seats: 0, available: false });
   const start = request.date && request.time ? `${request.date}T${request.time}:00+02:00` : '';
   useEffect(() => { heading.current?.focus(); }, [review, receipt]);
   useEffect(() => {
@@ -83,7 +84,7 @@ export default function ReservationForm() {
   </>;
   return <>
     <h2 id="booking-title" ref={heading} tabIndex={-1}>{review ? 'Rever o pedido' : 'Escolher uma mesa'}</h2>
-    <p className="booking-intro">{review ? 'Confira os detalhes. A reserva depende da aprovação da equipa.' : 'Escolha a data, a hora e uma mesa disponível. Envie o pedido aqui no site.'}</p>
+    <p className="booking-intro">{review ? 'Confira os detalhes. A reserva depende da aprovação da equipa.' : 'Escolha a data, a hora e a sua mesa, de 1 a 7. Envie o pedido aqui no site.'}</p>
     {review ? <>
       <dl className="reservation-summary"><div><dt>Mesa</dt><dd>{table ?? 'Selecione outra mesa'}</dd></div><div><dt>Nome</dt><dd>{request.name}</dd></div><div><dt>Telefone</dt><dd>{request.phone}</dd></div><div><dt>Visita</dt><dd>{request.date} · {request.time} · Moçambique</dd></div><div><dt>Pessoas</dt><dd>{request.guests}</dd></div>{request.notes && <div><dt>Observações</dt><dd>{request.notes}</dd></div>}</dl>
       <label className="booking-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={event => { setConsent(event.target.checked); id.current = crypto.randomUUID(); }}/><span>Quero receber a confirmação desta reserva pelo WhatsApp após aprovação.</span></label>
@@ -94,7 +95,7 @@ export default function ReservationForm() {
       <div className="form-row"><label>Data<input required type="date" min={restaurantNow().date} value={request.date} onChange={event => update('date', event.target.value)}/></label><label>Hora<input required type="time" value={request.time} onChange={event => update('time', event.target.value)}/></label></div>
       <p className="field-help">Hora de Moçambique. O horário e a duração da visita são verificados ao escolher a mesa.</p>
       <label>Pessoas<select value={request.guests} onChange={event => update('guests', Number(event.target.value))}>{Array.from({ length: 20 }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count}</option>)}</select></label>
-      <fieldset className="booking-tables"><legend>Escolha a mesa</legend>{loaded ? <><div>{tables.map(row => <button key={row.id} type="button" disabled={!row.available} aria-pressed={table === row.id} onClick={() => { setTable(row.id); id.current = crypto.randomUUID(); }}><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span>{row.available ? table === row.id ? 'Selecionada' : 'Disponível' : 'Indisponível'}</span></button>)}</div>{!tables.some(row => row.available) && <p>Nenhuma mesa disponível para este horário e grupo. Experimente outra hora.</p>}</> : <p role="status">{availabilityError || (start ? 'A consultar disponibilidade…' : 'Escolha uma data e hora para consultar as mesas.')}</p>}</fieldset>
+      <fieldset className="booking-tables"><legend>Escolha a sua mesa (1–7)</legend><p className="field-help">Selecione o número da mesa que prefere. As mesas indisponíveis não podem ser escolhidas.</p><div>{tableChoices.map(row => <button key={row.id} type="button" disabled={!loaded || !row.available} aria-pressed={loaded && table === row.id} onClick={() => { setTable(row.id); id.current = crypto.randomUUID(); }}><strong>Mesa {row.id}</strong>{row.seats > 0 && <span>{row.seats} lugares</span>}<span>{!loaded ? 'Por verificar' : row.available ? table === row.id ? 'Selecionada' : 'Disponível' : 'Indisponível'}</span></button>)}</div>{loaded ? !tableChoices.some(row => row.available) && <p>Nenhuma mesa disponível para este horário e grupo. Experimente outra hora.</p> : <p role="status">{availabilityError || (start ? 'A consultar disponibilidade…' : 'Escolha uma data e hora para consultar as mesas.')}</p>}</fieldset>
       <label>Nome<input required autoComplete="name" maxLength={100} value={request.name} onChange={event => update('name', event.target.value)}/></label>
       <label>Telefone / WhatsApp<input required type="tel" autoComplete="tel" maxLength={25} placeholder="+258…" value={request.phone} onChange={event => update('phone', event.target.value)}/></label>
       <label>Observações (opcional)<textarea maxLength={500} rows={3} value={request.notes} onChange={event => update('notes', event.target.value)}/></label>

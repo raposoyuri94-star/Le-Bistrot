@@ -13,6 +13,10 @@ test('customer selects an available table and submits a pending request on the w
   await page.goto('./');
   await page.getByRole('button', { name: 'Reservar mesa', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
+  const choices = dialog.getByRole('group', { name: 'Escolha a sua mesa (1–7)' });
+  await expect(choices.getByRole('button')).toHaveCount(7);
+  await expect(choices.getByRole('button', { name: /Mesa 1 / })).toBeDisabled();
+  await expect(choices.getByRole('button', { name: /Mesa 7 / })).toBeDisabled();
   const date = new Date(Date.now()+3*86400000).toISOString().slice(0,10);
   await dialog.getByLabel('Data', { exact: true }).fill(date);
   await dialog.getByLabel('Hora', { exact: true }).fill('19:00');
