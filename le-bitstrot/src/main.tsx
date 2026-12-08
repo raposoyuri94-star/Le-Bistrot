@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Instagram, Menu, X } from 'lucide-react';
 import './style.css';
+import './burger-menu.css';
 import ReservationForm from './ReservationForm';
 import LegalPage from './LegalPage';
 import AnalyticsConsent from './AnalyticsConsent';
