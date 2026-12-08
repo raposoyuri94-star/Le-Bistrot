@@ -1,5 +1,32 @@
 import { test, expect } from '@playwright/test';
 
+test('staff counters reset at submission age and scheduled end without deleting history', async ({page}) => {
+  const now = Date.now(), uid = '073295d2-5122-44a0-9e18-2bc07a8d0520';
+  const access = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({sub:uid, exp:Math.floor(now/1000)+3600, role:'authenticated'})).toString('base64url'),'test'].join('.');
+  const iso = (offset:number) => new Date(now+offset).toISOString();
+  const base = {table_id:3,guest_name:'Timing test',phone:'+258841234567',guests:2,notes:'',created_at:iso(-86400000+1000),starts_at:iso(86400000),ends_at:iso(91800000),hold_until:iso(-1000),whatsapp_consent:false,reservation_notifications:null};
+  const rows = [
+    {...base,id:'declined',status:'declined'},
+    {...base,id:'expired',status:'pending'},
+    {...base,id:'confirmed',status:'approved',starts_at:iso(-5399000),ends_at:iso(1000)}
+  ];
+  await page.clock.install({time:now});
+  await page.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:iso(0)}}}));
+  await page.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[]}));
+  await page.route('**/rest/v1/reservations*',route=>route.fulfill({json:rows}));
+  await page.goto('staff.html');
+  await page.getByLabel('Email',{exact:true}).fill('staff@example.com');
+  await page.getByLabel('Palavra-passe').fill('test-password-only');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  const summary = page.getByLabel('Resumo dos pedidos em acompanhamento');
+  for (const label of ['Confirmadas','Recusadas','Expiradas']) await expect(summary.locator('div').filter({hasText:label}).locator('strong')).toHaveText('1');
+  await page.clock.fastForward(5000);
+  for (const label of ['Confirmadas','Recusadas','Expiradas']) await expect(summary.locator('div').filter({hasText:label}).locator('strong')).toHaveText('0');
+  await page.getByRole('button',{name:'Todos',exact:true}).click();
+  await expect(page.locator('.staff-reservation')).toHaveCount(1);
+  expect(rows).toHaveLength(3);
+});
+
 test('customer choices refresh when the manager changes table availability', async ({ page }) => {
   let tableStatus = 'available';
   await page.route('**/functions/v1/booking', route => route.fulfill({ json: { tables: [2,2,4,4,4,6,6].map((seats,i) => ({ id:i+1, seats, available:i !== 3 || tableStatus === 'available' })) } }));
