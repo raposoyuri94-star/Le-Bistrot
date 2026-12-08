@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import './booking.css';
 type Booking = { id: string; table_id: number; guest_name: string; phone: string; guests: number; notes: string; starts_at: string; ends_at: string; hold_until: string; status: string; whatsapp_consent: boolean; reservation_notifications: { status: string } | null };
-const labels: Record<string, string> = { pending: 'Pendente', approved: 'Aprovada', declined: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada' };
+const labels: Record<string, string> = { pending: 'Pendente', approved: 'Confirmada', declined: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada' };
 const notifications: Record<string, string> = { queued: 'Na fila', sending: 'Em processamento — confirme antes de reenviar', accepted: 'Aceite pelo WhatsApp (entrega não verificada)', failed: 'Falha no envio — contacte o cliente', unknown: 'Resultado incerto — confirme antes de reenviar' };
 export default function StaffReservations({ client, demo }: { client: SupabaseClient | null; demo: boolean }) {
   const [rows, setRows] = useState<Booking[]>([]);
@@ -29,7 +29,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
       finally { pending = false; if (active) setLoading(false); }
     };
     void refresh();
-    const timer = window.setInterval(() => { setTick(Date.now()); void refresh(); }, 10000);
+    const timer = window.setInterval(() => { setTick(Date.now()); void refresh(); }, 5000);
     const channel = client.channel('staff-reservations').on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => { void refresh(); }).on('postgres_changes', { event: '*', schema: 'public', table: 'reservation_notifications' }, () => { void refresh(); }).subscribe();
     return () => { active = false; clearInterval(timer); void client.removeChannel(channel); };
   }, [client, demo, refreshKey]);
@@ -39,15 +39,16 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
     try {
       const { data, error } = await client.functions.invoke('staff-reservations', { body: { id, action } });
       if (error) { let message = 'Não foi possível guardar. Atualize a lista antes de tentar novamente.'; try { message = (await error.context.json()).error || message; } catch { /* No response body. */ } throw new Error(message); }
-      setNotice(data.notification === 'not_configured' ? 'Reserva aprovada. WhatsApp ainda não configurado; contacte o cliente diretamente.' : data.notification === 'no_consent' ? 'Reserva aprovada. O cliente não autorizou WhatsApp; contacte-o diretamente.' : data.notification === 'accepted' ? 'Reserva aprovada. Confirmação aceite pelo WhatsApp.' : action === 'approved' || action === 'notify' ? 'Decisão guardada. Verifique o estado da notificação abaixo.' : 'Decisão guardada.');
+      setNotice(data.notification === 'not_configured' ? 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.' : data.notification === 'no_consent' ? 'Reserva confirmada no site. O cliente não autorizou WhatsApp; contacte-o diretamente.' : data.notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : action === 'approved' ? 'Reserva confirmada no site. Verifique o estado da notificação abaixo.' : action === 'notify' ? 'Verifique o estado da notificação abaixo.' : 'Decisão guardada.');
     } catch (error) { setNotice((error as Error).message); }
     finally { setBusy(null); setRefreshKey(value => value + 1); }
   };
   const status = (row: Booking) => row.status === 'pending' && new Date(row.hold_until).getTime() <= tick ? 'expired' : row.status;
   const visible = rows.filter(row => filter === 'all' || status(row) === filter);
   return <section className="staff-reservations" aria-labelledby="reservations-title"><h2 id="reservations-title">Pedidos de reserva</h2>
-    <p className="staff-help">Aprove ou recuse os pedidos. Só a aprovação pode iniciar a confirmação WhatsApp. As reservas por horário são separadas do estado físico das mesas.</p>
+    <p className="staff-help">Os pedidos dos clientes chegam como pendentes. Use “Confirmar reserva” para confirmar no site ou “Recusar” para libertar a mesa. O envio de WhatsApp é acompanhado separadamente.</p>
     {demo ? <p className="staff-notice">Os pedidos reais aparecem depois de ligar a base de dados e publicar as funções de reservas.</p> : <>
+      <div className="staff-summary" aria-label="Resumo dos pedidos em acompanhamento">{(['pending','approved','declined','expired'] as const).map(value => <div key={value}><strong>{loaded ? rows.filter(row => status(row) === value).length : '—'}</strong><span>{value === 'pending' ? 'Pendentes' : value === 'approved' ? 'Confirmadas' : value === 'declined' ? 'Recusadas' : 'Expiradas'}</span></div>)}</div>
       <div className="staff-reservation-filter">{['pending','approved','all'].map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? 'Todos' : labels[value]}</button>)}<button onClick={() => setRefreshKey(value => value + 1)}>Atualizar</button></div>
       {loading && <p role="status">A carregar pedidos…</p>}{error && <p className="staff-error" role="alert">{error}</p>}{notice && <p role="status" className="staff-notice">{notice}</p>}
       {!loading && loaded && visible.length === 0 && <p className="staff-help">Nenhum pedido nesta lista.</p>}
@@ -57,7 +58,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
         {status(row) === 'pending' && <p>Decidir até {new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.hold_until))}.</p>}
         {row.status === 'approved' && <p>WhatsApp: {!row.whatsapp_consent ? 'Sem autorização do cliente' : notifications[row.reservation_notifications?.status || 'queued']}</p>}
         <div className="staff-reservation-actions">
-          {status(row) === 'pending' && <><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'approved')}>{busy === row.id ? 'A guardar…' : 'Aprovar'}</button><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'declined')}>Recusar</button></>}
+          {status(row) === 'pending' && <><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'approved')}>{busy === row.id ? 'A guardar…' : 'Confirmar reserva'}</button><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'declined')}>Recusar</button></>}
           {row.status === 'approved' && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'cancelled')}>Cancelar reserva</button>}
           {row.status === 'approved' && row.whatsapp_consent && row.reservation_notifications?.status === 'queued' && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'notify')}>Enviar confirmação em fila</button>}
         </div>

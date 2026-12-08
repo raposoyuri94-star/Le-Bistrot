@@ -6,12 +6,12 @@ test('customer choices refresh when the manager changes table availability', asy
   await page.goto('./');
   await page.getByRole('button', { name:'Reservar mesa', exact:true }).first().click();
   const dialog = page.getByRole('dialog');
+  await page.clock.install();
   await dialog.getByLabel('Data', { exact:true }).fill(new Date(Date.now()+3*86400000).toISOString().slice(0,10));
   await dialog.getByLabel('Hora', { exact:true }).fill('19:00');
   const choice = dialog.getByRole('button', { name:/Mesa 4/ });
   await expect(choice).toBeEnabled(); await choice.click();
   await expect(choice).toHaveAttribute('aria-pressed','true');
-  await page.clock.install();
   tableStatus = 'occupied';
   await page.clock.fastForward(5000);
   await expect(choice).toBeDisabled();
@@ -59,7 +59,8 @@ test('customer selects an available table and submits a pending request on the w
   expect(page.url()).toContain('127.0.0.1:5174');
 });
 
-test('staff can approve a pending request and see the WhatsApp acceptance state', async ({ page }) => {
+for (const notification of ['accepted','not_configured']) {
+test(`manager confirms a pending reservation on the website (${notification})`, async ({ page }) => {
   const now = Math.floor(Date.now()/1000);
   const uid = '073295d2-5122-44a0-9e18-2bc07a8d0520';
   const access = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({ sub: uid, exp: now+3600, role: 'authenticated' })).toString('base64url'), 'test'].join('.');
@@ -70,17 +71,25 @@ test('staff can approve a pending request and see the WhatsApp acceptance state'
   await page.route('**/functions/v1/staff-analytics', route => route.fulfill({ status: 503, json: { error: 'Not configured' } }));
   await page.route('**/functions/v1/staff-reservations', async route => {
     expect(route.request().postDataJSON()).toMatchObject({ id: row.id, action: 'approved' });
-    row.status = 'approved'; row.reservation_notifications = { status: 'accepted' };
-    await route.fulfill({ json: { ok: true, notification: 'accepted' } });
+    row.status = 'approved'; row.reservation_notifications = { status: notification === 'accepted' ? 'accepted' : 'queued' };
+    await route.fulfill({ json: { ok: true, notification } });
   });
   await page.goto('staff.html');
   await page.getByLabel('Email', { exact: true }).fill('staff@example.com');
   await page.getByLabel('Palavra-passe').fill('test-password-only');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pedidos de reserva' })).toBeVisible();
-  await page.getByRole('button', { name: 'Aprovar', exact: true }).click();
-  await expect(page.getByText('Reserva aprovada. Confirmação aceite pelo WhatsApp.')).toBeVisible();
-  await page.getByRole('button', { name: 'Aprovada', exact: true }).click();
-  await expect(page.getByText('WhatsApp: Aceite pelo WhatsApp (entrega não verificada)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Painel de gestão' })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Gestão do restaurante' });
+  await expect(navigation.getByRole('button', { name:'Reservas', exact:true })).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeHidden();
+  await navigation.getByRole('button', { name:'Mesas', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeVisible();
+  await navigation.getByRole('button', { name:'Reservas', exact:true }).click();
+  await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
+  await expect(page.getByText(notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmada', exact: true }).click();
+  await expect(page.getByText(notification === 'accepted' ? 'WhatsApp: Aceite pelo WhatsApp (entrega não verificada)' : 'WhatsApp: Na fila')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('staff-approved.png'), fullPage: true });
 });
+}

@@ -6,6 +6,15 @@ by database authorization, not by keeping the URL secret.
 
 ## Current scope
 
+After signing in, the manager dashboard opens **Reservas** first. It lists
+pending guest requests, with **Confirmar reserva** and **Recusar** actions.
+Confirmed requests appear under **Confirmada** and can be cancelled. The summary
+counts refer to the same displayed booking window (from yesterday, up to 200
+requests). Requests refresh every five seconds and through database changes.
+Confirmation is saved on the website even when WhatsApp is not configured;
+notification status is shown separately. Use **Mesas** for physical availability
+and **Estatísticas** for GA4 reports.
+
 Seven test tables: 2, 2, 4, 4, 4, 6 and 6 seats. Staff can mark each table
 available, reserved, occupied or unavailable for the current service.
 Without backend configuration, an explicitly labelled in-memory demonstration

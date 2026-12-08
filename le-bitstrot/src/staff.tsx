@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { type Session } from '@supabase/supabase-js';
 import { supabase as db } from './supabase';
 import './staff.css';
+import './staff-dashboard.css';
 import StaffAnalytics from './StaffAnalytics';
 import StaffReservations from './StaffReservations';
 
@@ -24,6 +25,7 @@ function Staff() {
   const [updated, setUpdated] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [view, setView] = useState<'reservations' | 'tables' | 'analytics'>('reservations');
   useEffect(() => {
     if (!db) return;
     let active = true;
@@ -74,7 +76,7 @@ function Staff() {
   };
   const leave = async () => {
     if (db && !demo) { const { error } = await db.auth.signOut(); if (error) { setError('Não foi possível terminar a sessão. Tente novamente.'); return; } }
-    setDemo(false); setTables([]); setLoaded(false); setSelected(null); setError('');
+    setDemo(false); setTables([]); setLoaded(false); setSelected(null); setError(''); setView('reservations');
   };
   const active = demo || !!session;
   const table = tables.find(row => row.id === selected);
@@ -92,14 +94,18 @@ function Staff() {
       {!db && <button onClick={() => { setDemo(true); setTables(seed()); setLoaded(true); }}>Experimentar demonstração</button>}
     </main> : <main className="staff-board">
       {demo && <aside className="staff-notice">Demonstração · 7 mesas de teste. As alterações são temporárias e não são partilhadas com outros dispositivos.</aside>}
+      <div className="staff-dashboard-intro"><p>Le Bistrot · Gestão do restaurante</p><h1>Painel de gestão</h1><p>Receba pedidos, confirme reservas e acompanhe as mesas.</p></div>
+      <nav className="staff-dashboard-nav" aria-label="Gestão do restaurante">{([['reservations','Reservas'],['tables','Mesas'],['analytics','Estatísticas']] as const).map(([value,label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav>
+      <section hidden={view !== 'tables'} aria-label="Disponibilidade das mesas">
       <div className="staff-title"><div><p>Gestão da sala</p><h1>As mesas, agora.</h1></div><p role="status">{demo ? 'Modo de demonstração' : !online ? 'Sem ligação · dados podem estar desatualizados' : loaded ? `Última atualização: ${updated}` : 'A verificar disponibilidade…'}</p></div>
       {error && <p role="alert" className="staff-error">{error}</p>}
       <div className="staff-summary">{(Object.keys(labels) as Status[]).map(status => <div key={status}><strong>{loaded ? tables.filter(row => row.status === status).length : '—'}</strong><span>{labels[status]}</span></div>)}</div>
       <p className="staff-help">Selecione uma mesa para atualizar o estado. “Reservada” é uma marcação manual para o serviço atual.</p>
       <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${row.status}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${labels[row.status]}`}><span className="staff-status">{labels[row.status]}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
       {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
-      <StaffReservations client={db} demo={demo}/>
-      <StaffAnalytics client={db} demo={demo}/>
+      </section>
+      <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
+      <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>
     </main>}
   </div>;
 }
