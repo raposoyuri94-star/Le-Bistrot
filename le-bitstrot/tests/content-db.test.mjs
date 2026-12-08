@@ -13,14 +13,16 @@ test('menu management permissions and public visibility',async t=>{
       create publication supabase_realtime;`);
     await db.exec(readFileSync(new URL('../supabase/migrations/001_staff_tables.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208033631_editable_website_content.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261208131653_staff_remove_menu_items.sql',import.meta.url),'utf8'));
     await db.exec("insert into public.staff_members values('073295d2-5122-44a0-9e18-2bc07a8d0520')");
     const role=async(name,uid='')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec(`set role ${name}`);};
     await t.test('public can read nine active items but cannot change prices',async()=>{
-      await role('anon');assert.equal((await db.query('select * from public.menu_items')).rows.length,9);
+      await role('anon');await assert.rejects(db.exec('delete from public.menu_items'),/permission denied/);assert.equal((await db.query('select * from public.menu_items')).rows.length,9);
       await assert.rejects(db.exec('update public.menu_items set price=0'),/permission denied/);
     });
     await t.test('non-staff cannot add or edit dishes',async()=>{
       await role('authenticated','11111111-1111-4111-8111-111111111111');
+      assert.equal((await db.query('delete from public.menu_items returning id')).rows.length,0);
       assert.equal((await db.query('update public.menu_items set price=0,version=version+1 returning id')).rows.length,0);
       await assert.rejects(db.exec("insert into public.menu_items(name,course,price) values('Unauthorized','Entradas',1)"),/row-level security/);
     });
@@ -31,13 +33,21 @@ test('menu management permissions and public visibility',async t=>{
       assert.equal((await db.query("update public.menu_items set price=1,version=1 where id=$1 and version=0 returning id",[rows[0].id])).rows.length,0);
       await assert.rejects(db.exec('update public.menu_items set price=-1,version=version+1'),/check constraint/);
       await assert.rejects(db.exec("update public.menu_items set course='Invalid',version=version+1"),/check constraint/);
-      await assert.rejects(db.exec('delete from public.menu_items'),/permission denied/);
+
       const added=await db.query("insert into public.menu_items(name,course,price) values('Novo prato','Entradas',250) returning id");assert.ok(added.rows[0].id);
     });
     await t.test('inactive dishes disappear publicly but are retained for staff',async()=>{
       await role('anon');assert.equal((await db.query("select * from public.menu_items where name='Bife especial'")).rows.length,0);
       assert.equal((await db.query("select * from public.menu_items where name='Novo prato'")).rows.length,1);
       await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');assert.equal((await db.query("select * from public.menu_items where name='Bife especial'")).rows.length,1);
+    });
+    await t.test('staff removal checks versions and deletes active and hidden dishes',async()=>{
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      assert.equal((await db.query("delete from public.menu_items where name='Bife especial' and version=0 returning id")).rows.length,0);
+      assert.equal((await db.query("delete from public.menu_items where name='Bife especial' and version=1 returning id")).rows.length,1);
+      assert.equal((await db.query("delete from public.menu_items where name='Novo prato' and version=0 returning id")).rows.length,1);
+      await role('anon');assert.equal((await db.query("select * from public.menu_items where name in ('Bife especial','Novo prato')")).rows.length,0);
+      assert.equal((await db.query('select * from public.menu_items')).rows.length,8);
     });
   }finally{await db.close();}
 });

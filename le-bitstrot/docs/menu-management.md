@@ -29,3 +29,5 @@ integration and a successful public API read of the nine seeded items.
 The later security review removed client execution rights from the automatic
 RLS helper and disabled public signup. The remaining advisor warning concerns
 Auth leaked-password protection, which requires a paid Supabase plan.
+
+Staff can permanently delete a dish with **Remover prato / Sim, remover**. Cancel keeps it unchanged. Apply `20261208131653_staff_remove_menu_items.sql` after the menu migration to enable staff-only deletion. Version checks reject stale removals. Public menus refresh within 15 seconds. Use visibility instead for temporary hiding.

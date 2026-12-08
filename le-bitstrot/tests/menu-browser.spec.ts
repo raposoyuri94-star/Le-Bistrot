@@ -14,6 +14,10 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
       if(!row||'eq.'+row.version!==url.searchParams.get('version'))return route.fulfill({json:[]});
       Object.assign(row,request.postDataJSON());return route.fulfill({json:[row]});
     }
+    if(request.method()==='DELETE'){
+      const index=items.findIndex(item=>'eq.'+item.id===url.searchParams.get('id')&&'eq.'+item.version===url.searchParams.get('version'));
+      return route.fulfill({json:index<0?[]:items.splice(index,1)});
+    }
     if(request.method()==='POST'){
       const row={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',version:0,...request.postDataJSON()};items.push(row);return route.fulfill({json:[row]});
     }
@@ -34,5 +38,23 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await add.getByLabel('Nome do prato').fill('Salada da casa');await add.getByLabel('Preço (MZN)').fill('300');await add.getByRole('button',{name:'Adicionar prato',exact:true}).click();
   await expect(page.getByRole('form',{name:'Editar Salada da casa'})).toBeVisible();
   await customer.reload();await customer.getByRole('tab',{name:'Entradas',exact:true}).click();await expect(customer.locator('.dish')).toContainText('Salada da casa');
+  const salad=page.getByRole('form',{name:'Editar Salada da casa'});
+  await salad.getByRole('button',{name:'Remover prato',exact:true}).click();
+  await salad.getByRole('button',{name:'Cancelar',exact:true}).click();
+  expect(items).toHaveLength(2);
+  await salad.getByRole('button',{name:'Remover prato',exact:true}).click();
+  // A concurrent edit must prevent deletion of a newer version.
+  items[1].version++;
+  await salad.getByRole('button',{name:'Sim, remover',exact:true}).click();
+  await expect(salad.getByRole('status')).toContainText('N\u00e3o foi poss\u00edvel remover');
+  expect(items).toHaveLength(2);
+  await page.getByRole('button',{name:'Atualizar menu',exact:true}).click();
+  await salad.getByRole('button',{name:'Remover prato',exact:true}).click();
+  await salad.getByRole('button',{name:'Sim, remover',exact:true}).click();
+  await expect(salad).toHaveCount(0);
+  await expect(page.getByText('Prato removido do menu.',{exact:true})).toBeVisible();
+  expect(items).toHaveLength(1);
+  await customer.reload();await customer.getByRole('tab',{name:'Entradas',exact:true}).click();
+  await expect(customer.locator('.dish')).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('manager-menu.png'),fullPage:true});
 });
