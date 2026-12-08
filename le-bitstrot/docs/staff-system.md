@@ -9,7 +9,7 @@ by database authorization, not by keeping the URL secret.
 After signing in, the manager dashboard opens **Reservas** first. It lists
 pending guest requests, with **Confirmar reserva** and **Recusar** actions.
 Confirmed requests appear under **Confirmada** and can be cancelled. The summary
-counts include up to 200 loaded requests from the rolling scheduled-start window
+counts include up to 300 loaded requests from the rolling scheduled-start window
 (since 24 hours ago). Declined and expired requests disappear from the panel and
 counts 24 hours after client submission (`created_at`), without deleting records.
 Confirmed requests stop counting at `ends_at` (normally start plus 90 minutes);

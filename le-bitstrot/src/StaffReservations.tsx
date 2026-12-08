@@ -22,7 +22,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
       if (pending) return;
       pending = true;
       try {
-        const { data, error } = await client.from('reservations').select('*,reservation_notifications(status)').gte('starts_at', new Date(Date.now() - 86400000).toISOString()).order('starts_at').limit(200);
+        const { data, error } = await client.from('reservations').select('*,reservation_notifications(status)').gte('starts_at', new Date(Date.now() - 86400000).toISOString()).order('starts_at').limit(300);
         if (!active) return;
         if (error) throw error;
         setRows(data as Booking[]); setLoaded(true); setError(''); setTick(Date.now());
@@ -64,7 +64,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
           {row.status === 'approved' && row.whatsapp_consent && row.reservation_notifications?.status === 'queued' && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'notify')}>Enviar confirmação em fila</button>}
         </div>
       </article>)}
-      <p className="staff-help">Mostra até 200 pedidos, desde ontem. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Confirme o estado de mensagens incertas antes de qualquer reenvio.</p>
+      <p className="staff-help">Mostra até 300 pedidos, desde ontem. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Confirme o estado de mensagens incertas antes de qualquer reenvio.</p>
     </>}
   </section>;
 }
