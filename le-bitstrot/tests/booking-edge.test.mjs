@@ -12,12 +12,13 @@ async function invoke(file, body, options = {}) {
   const code = ts.transpileModule(shared + '\n' + source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   vm.runInNewContext(code, {
     Deno: { env: { get: name => env[name] }, serve: fn => { handler = fn; } }, Request, Response, URL, URLSearchParams, AbortSignal, Intl,
+    console: { warn() {} },
     createClient: () => ({
       auth: { getUser: async () => ({ data: { user: options.user || null }, error: null }) },
       rpc: async (name) => { if (name === 'submit_reservation') writes++; return { data: name === 'booking_availability' ? [{ id: 1, seats: 2, available: true }] : { id: body.id, status: 'pending', hold_until: new Date(Date.now()+1800000).toISOString() }, error: null }; },
       from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: options.staff || null }) }) }) }),
     }),
-    fetch: async () => { verifications++; return Response.json({ success: options.challenge !== false, action: options.action || 'booking', hostname: options.hostname || 'example.com' }); },
+    fetch: async () => { verifications++; return Response.json({ success: options.challenge !== false, action: options.action || 'booking', hostname: options.hostname || 'example.com', 'error-codes': options.codes || (options.challenge === false ? ['invalid-input-response'] : []) }, { status: options.httpStatus || 200 }); },
   });
   const response = await handler(new Request('https://test.supabase.co/functions/v1/' + file, { method: 'POST', headers: { Origin: options.origin || 'https://example.com', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) }, body: JSON.stringify(body) }));
   return { response, writes, verifications, json: await response.json() };
@@ -36,6 +37,12 @@ test('submission requires valid challenge, matching hostname and booking action'
 test('missing anti-bot configuration fails closed', async () => {
   const result = await invoke('booking', booking, { env: { TURNSTILE_SECRET_KEY: '' } });
   assert.equal(result.response.status, 503); assert.equal(result.writes, 0);
+});
+test('Cloudflare HTTP 400 errors are parsed without treating expired tokens as server failures', async () => {
+  const expired = await invoke('booking', booking, { challenge: false, httpStatus: 400, codes: ['timeout-or-duplicate'] });
+  assert.equal(expired.response.status,400); assert.equal(expired.writes,0);
+  const misconfigured = await invoke('booking', booking, { challenge:false, httpStatus:400, codes:['invalid-input-secret'] });
+  assert.equal(misconfigured.response.status,503); assert.equal(misconfigured.writes,0);
 });
 test('valid submission saves once and returns pending status, not approval', async () => {
   const result = await invoke('booking', booking);
