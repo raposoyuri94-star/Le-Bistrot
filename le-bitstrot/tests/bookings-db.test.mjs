@@ -17,11 +17,21 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
     `);
     await db.exec(readFileSync(new URL('../supabase/migrations/001_staff_tables.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261207195138_reservation_requests.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261208025602_manager_table_availability.sql', import.meta.url), 'utf8'));
     await db.exec(`insert into public.staff_members values ('073295d2-5122-44a0-9e18-2bc07a8d0520');`);
     const start = new Date(Date.now() + 3 * 86400000); start.setUTCHours(10,0,0,0);
     const request = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, 'Ana', '+258841234567', 2, '', start.toISOString(), true];
     const submit = (changes = {}) => db.query('select public.submit_reservation($1,$2,$3,$4,$5,$6,$7,$8) as receipt', Object.assign([...request], changes));
     const role = async (name, uid = '') => { await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [uid]); await db.exec(`set role ${name}`); };
+    await t.test('manager statuses directly control public availability and final booking validation', async () => {
+      await role('service_role');
+      for (const status of ['occupied','reserved','unavailable','available']) {
+        await db.query('update public.restaurant_tables set status=$1,version=version+1 where id=7', [status]);
+        const { rows } = await db.query('select * from public.booking_availability($1,2) where id=7', [start.toISOString()]);
+        assert.equal(rows[0].available, status === 'available');
+        if (status !== 'available') await assert.rejects(submit({ 0: '77777777-7777-4777-8777-777777777777', 1: 7 }), /no longer available/);
+      }
+    });
     await t.test('service-only submission is pending and creates no confirmation', async () => {
       await role('service_role');
       const saved = await submit(); assert.equal(saved.rows[0].receipt.status, 'pending');

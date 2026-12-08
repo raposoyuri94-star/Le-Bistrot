@@ -23,6 +23,7 @@ export default function ReservationForm() {
   const [table, setTable] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [availabilityError, setAvailabilityError] = useState('');
+  const [updatedAt, setUpdatedAt] = useState('');
   const [review, setReview] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,7 @@ export default function ReservationForm() {
   const start = request.date && request.time ? `${request.date}T${request.time}:00+02:00` : '';
   useEffect(() => { heading.current?.focus(); }, [review, receipt]);
   useEffect(() => {
-    setLoaded(false); setAvailabilityError(''); setTable(null);
+    setLoaded(false); setAvailabilityError(''); setUpdatedAt(''); setTable(null);
     if (!start || !Number.isFinite(new Date(start).getTime()) || new Date(start) <= new Date() || receipt) return;
     let active = true, pending = false;
     const refresh = async () => {
@@ -48,12 +49,16 @@ export default function ReservationForm() {
         const data = await callBooking({ action: 'availability', start, guests: request.guests });
         if (!active) return;
         setTables(data.tables); setLoaded(true); setAvailabilityError('');
+        setUpdatedAt(new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date()));
         setTable(current => current === attemptedTable.current || data.tables.some((row: AvailableTable) => row.id === current && row.available) ? current : null);
       } catch (error) { if (active) { setLoaded(false); setAvailabilityError((error as Error).message); } }
       finally { pending = false; }
     };
-    void refresh(); const timer = window.setInterval(() => { void refresh(); }, 10000);
-    return () => { active = false; clearInterval(timer); };
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    void refresh(); const timer = window.setInterval(() => { void refresh(); }, 5000);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('focus', onVisible); document.removeEventListener('visibilitychange', onVisible); };
   }, [start, request.guests, receipt]);
   const update = <K extends keyof Reservation>(key: K, value: Reservation[K]) => {
     if (!started.current) { trackEvent('reservation_start'); started.current = true; }
@@ -95,7 +100,7 @@ export default function ReservationForm() {
       <div className="form-row"><label>Data<input required type="date" min={restaurantNow().date} value={request.date} onChange={event => update('date', event.target.value)}/></label><label>Hora<input required type="time" value={request.time} onChange={event => update('time', event.target.value)}/></label></div>
       <p className="field-help">Hora de Moçambique. O horário e a duração da visita são verificados ao escolher a mesa.</p>
       <label>Pessoas<select value={request.guests} onChange={event => update('guests', Number(event.target.value))}>{Array.from({ length: 20 }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count}</option>)}</select></label>
-      <fieldset className="booking-tables"><legend>Escolha a sua mesa (1–7)</legend><p className="field-help">Selecione o número da mesa que prefere. As mesas indisponíveis não podem ser escolhidas.</p><div>{tableChoices.map(row => <button key={row.id} type="button" disabled={!loaded || !row.available} aria-pressed={loaded && table === row.id} onClick={() => { setTable(row.id); id.current = crypto.randomUUID(); }}><strong>Mesa {row.id}</strong>{row.seats > 0 && <span>{row.seats} lugares</span>}<span>{!loaded ? 'Por verificar' : row.available ? table === row.id ? 'Selecionada' : 'Disponível' : 'Indisponível'}</span></button>)}</div>{loaded ? !tableChoices.some(row => row.available) && <p>Nenhuma mesa disponível para este horário e grupo. Experimente outra hora.</p> : <p role="status">{availabilityError || (start ? 'A consultar disponibilidade…' : 'Escolha uma data e hora para consultar as mesas.')}</p>}</fieldset>
+      <fieldset className="booking-tables"><legend>Escolha a sua mesa (1–7)</legend>{loaded && <p className="field-help" role="status">Atualizado às {updatedAt} · Moçambique. Atualização automática.</p>}<p className="field-help">A disponibilidade acompanha o estado das mesas atualizado pela equipa. Selecione uma mesa disponível.</p><div>{tableChoices.map(row => <button key={row.id} type="button" disabled={!loaded || !row.available} aria-pressed={loaded && table === row.id} onClick={() => { setTable(row.id); id.current = crypto.randomUUID(); }}><strong>Mesa {row.id}</strong>{row.seats > 0 && <span>{row.seats} lugares</span>}<span>{!loaded ? 'Por verificar' : row.available ? table === row.id ? 'Selecionada' : 'Disponível' : 'Indisponível'}</span></button>)}</div>{loaded ? !tableChoices.some(row => row.available) && <p>Nenhuma mesa disponível para este horário e grupo. Experimente outra hora.</p> : <p role="status">{availabilityError || (start ? 'A consultar disponibilidade…' : 'Escolha uma data e hora para consultar as mesas.')}</p>}</fieldset>
       <label>Nome<input required autoComplete="name" maxLength={100} value={request.name} onChange={event => update('name', event.target.value)}/></label>
       <label>Telefone / WhatsApp<input required type="tel" autoComplete="tel" maxLength={25} placeholder="+258…" value={request.phone} onChange={event => update('phone', event.target.value)}/></label>
       <label>Observações (opcional)<textarea maxLength={500} rows={3} value={request.notes} onChange={event => update('notes', event.target.value)}/></label>

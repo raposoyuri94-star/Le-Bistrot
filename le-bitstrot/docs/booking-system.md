@@ -7,7 +7,9 @@ the public website. No real WhatsApp message has been sent during development.
 
 1. The first migration (`001_staff_tables.sql`) must already have been run.
    In SQL Editor run `supabase/migrations/20261207195138_reservation_requests.sql`
-   once. It adds booking settings, reservations, overlap constraints, restricted
+   once. Then run `supabase/migrations/20261208025602_manager_table_availability.sql`
+   once to link customer choices directly to the manager's saved table states.
+   The migrations add booking settings, reservations, overlap constraints, restricted
    RPCs and the confirmation queue. It preserves the seven existing tables and
    approved staff memberships. Do not rerun the first migration.
 2. Create a Cloudflare Turnstile widget for the website hostname and your local
@@ -55,11 +57,13 @@ tests do not establish that these hosted setup steps have happened.
   an expired request. Staff UI also derives expired state from the hold time.
 - The exclusion constraint prevents overlapping pending/approved bookings for
   the same table. Adjacent visits are allowed. Refusal/cancellation frees a slot.
-- A manually unavailable table is always blocked. An occupied/manually reserved
-  table is blocked for the next visit-duration interval; staff should update its
-  physical status as service changes. Scheduled bookings do not automatically
+- Only a table marked available by staff can be chosen. Occupied, manually
+  reserved and unavailable tables remain blocked for all dates until staff
+  mark them available again. Scheduled bookings do not automatically
   mark physical tables occupied or available.
-- Availability refreshes every ten seconds. Final availability and capacity are
+- Customer availability refreshes every five seconds and when the tab regains
+  focus. Changing a table to unavailable clears an unsubmitted selection.
+  Final availability and capacity are
   checked inside the database transaction when saving. Repeated requests with
   the same opaque ID and identical payload return the existing result instead
   of inserting twice. Editing creates a fresh request ID.

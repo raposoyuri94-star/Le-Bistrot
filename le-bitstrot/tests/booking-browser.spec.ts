@@ -1,5 +1,29 @@
 import { test, expect } from '@playwright/test';
 
+test('customer choices refresh when the manager changes table availability', async ({ page }) => {
+  let tableStatus = 'available';
+  await page.route('**/functions/v1/booking', route => route.fulfill({ json: { tables: [2,2,4,4,4,6,6].map((seats,i) => ({ id:i+1, seats, available:i !== 3 || tableStatus === 'available' })) } }));
+  await page.goto('./');
+  await page.getByRole('button', { name:'Reservar mesa', exact:true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Data', { exact:true }).fill(new Date(Date.now()+3*86400000).toISOString().slice(0,10));
+  await dialog.getByLabel('Hora', { exact:true }).fill('19:00');
+  const choice = dialog.getByRole('button', { name:/Mesa 4/ });
+  await expect(choice).toBeEnabled(); await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+  await page.clock.install();
+  tableStatus = 'occupied';
+  await page.clock.fastForward(5000);
+  await expect(choice).toBeDisabled();
+  await expect(choice).toHaveAttribute('aria-pressed','false');
+  await expect(dialog.getByRole('button', { name:'Rever pedido' })).toBeDisabled();
+  tableStatus = 'available';
+  await page.clock.fastForward(5000);
+  await expect(choice).toBeEnabled();
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+});
+
 test('customer selects an available table and submits a pending request on the website', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let payload: Record<string, unknown> | null = null;
