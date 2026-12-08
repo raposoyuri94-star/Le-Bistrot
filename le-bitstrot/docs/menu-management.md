@@ -1,6 +1,6 @@
 # Menu items and prices
 
-In the private dashboard open **Conteúdo → Menu e preços**. Authorized staff can
+In the private dashboard open **Menu → Menu e preços**. Authorized staff can
 add a dish, edit its name, description, category and price in MZN, and hide or
 show it publicly. Save each item separately. Hiding preserves the record.
 Website images are unchanged and there are no upload controls or storage setup.
@@ -26,6 +26,6 @@ assets. No image bucket, file upload policy or external image URL was added.
 Validation: production TypeScript/build, five isolated PostgreSQL access and
 visibility checks (`tests/content-db.test.mjs`), browser editor/public-menu
 integration and a successful public API read of the nine seeded items.
-Project security advisors reported existing warnings for the automatic RLS
-helper and disabled Auth leaked-password protection; none identified the new
-menu table or its access policies. These settings were outside the menu change.
+The later security review removed client execution rights from the automatic
+RLS helper and disabled public signup. The remaining advisor warning concerns
+Auth leaked-password protection, which requires a paid Supabase plan.

@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 // This function is deployed to Supabase, never bundled into the public website.
 Deno.serve(async (request: Request) => {

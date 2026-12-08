@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { http } from '../_shared/http.ts';
+import { http, readJson, PayloadTooLarge } from '../_shared/http.ts';
 
 Deno.serve(async (request: Request) => {
   const { reply, rejected } = http(request);
@@ -12,9 +12,7 @@ Deno.serve(async (request: Request) => {
     if (error || !user) return reply({ error: 'Unauthorized' }, 401);
     const { data: staff } = await client.from('staff_members').select('user_id').eq('user_id', user.id).maybeSingle();
     if (!staff) return reply({ error: 'Forbidden' }, 403);
-    const raw = await request.text();
-    if (raw.length > 2000) return reply({ error: 'Pedido demasiado grande.' }, 413);
-    const { id, action } = JSON.parse(raw);
+    const { id, action } = await readJson(request, 2000);
     if (!/^[0-9a-f-]{36}$/i.test(id || '') || !['approved','declined','cancelled','notify'].includes(action)) return reply({ error: 'Pedido inválido.' }, 400);
     if (action !== 'notify') {
       const { data, error } = await client.from('reservations').update({ status: action }).eq('id', id).eq('status', action === 'cancelled' ? 'approved' : 'pending').select('id');
@@ -43,5 +41,8 @@ Deno.serve(async (request: Request) => {
     } catch { /* An ambiguous timeout must not cause an automatic duplicate message. */ }
     const { error: saveError } = await admin.from('reservation_notifications').update({ status, provider_message_id: messageId, updated_at: new Date().toISOString() }).eq('reservation_id', id).eq('status', 'sending');
     return reply({ ok: true, notification: saveError ? 'unknown' : status });
-  } catch { return reply({ error: 'Não foi possível processar. Atualize a lista antes de tentar novamente.' }, 500); }
+  } catch (error) {
+    if (error instanceof PayloadTooLarge) return reply({ error: 'Pedido demasiado grande.' }, 413);
+    return reply({ error: 'Não foi possível processar. Atualize a lista antes de tentar novamente.' }, 500);
+  }
 });

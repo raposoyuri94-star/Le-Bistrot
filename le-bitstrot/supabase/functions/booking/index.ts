@@ -1,13 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { http } from '../_shared/http.ts';
+import { http, readJson, PayloadTooLarge } from '../_shared/http.ts';
 
 Deno.serve(async (request: Request) => {
   const { reply, rejected } = http(request);
   if (rejected) return rejected;
   try {
-    const raw = await request.text();
-    if (raw.length > 8000) return reply({ error: 'Pedido demasiado grande.' }, 413);
-    const body = JSON.parse(raw);
+    const body = await readJson(request, 8000);
     const start = new Date(body.start);
     if (typeof body.start !== 'string' || !Number.isFinite(start.getTime()) || start <= new Date()
       || start.getTime() > Date.now() + 90 * 86400000 || !Number.isInteger(body.guests) || body.guests < 1 || body.guests > 20) return reply({ error: 'Escolha uma data futura e um número de pessoas válido.' }, 400);
@@ -41,5 +39,8 @@ Deno.serve(async (request: Request) => {
     const { data, error } = await admin.rpc('submit_reservation', { p_id: body.id, p_table: body.table, p_name: body.name, p_phone: body.phone, p_guests: body.guests, p_notes: body.notes, p_start: start.toISOString(), p_consent: body.consent });
     if (error) return reply({ error: error.code === '23P01' ? 'Esta mesa deixou de estar disponível. Escolha outra mesa.' : 'Não foi possível guardar. Verifique os dados e tente novamente.' }, error.code === '23P01' ? 409 : 400);
     return reply(data);
-  } catch { return reply({ error: 'Não foi possível processar o pedido. Tente novamente.' }, 400); }
+  } catch (error) {
+    if (error instanceof PayloadTooLarge) return reply({ error: 'Pedido demasiado grande.' }, 413);
+    return reply({ error: 'Não foi possível processar o pedido. Tente novamente.' }, 400);
+  }
 });

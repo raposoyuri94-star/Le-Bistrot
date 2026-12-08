@@ -1,5 +1,8 @@
 project_id = "le-bistrot"
 
+[auth]
+enable_signup = false
+
 [functions.booking]
 verify_jwt = false
 

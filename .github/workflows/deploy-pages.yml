@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: le-bitstrot/package-lock.json
       - run: npm ci
         working-directory: le-bitstrot
+      - run: npm test
+        working-directory: le-bitstrot
       - run: npm run build
         working-directory: le-bitstrot
         env:

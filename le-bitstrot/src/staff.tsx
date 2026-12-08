@@ -6,7 +6,7 @@ import './staff.css';
 import './staff-dashboard.css';
 import StaffAnalytics from './StaffAnalytics';
 import StaffReservations from './StaffReservations';
-import StaffContent from './StaffContent';
+import StaffMenu from './StaffMenu';
 
 type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
 type Table = { id: number; seats: number; status: Status; version: number };
@@ -26,7 +26,7 @@ function Staff() {
   const [updated, setUpdated] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
-  const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'content'>('reservations');
+  const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'menu'>('reservations');
   useEffect(() => {
     if (!db) return;
     let active = true;
@@ -96,7 +96,7 @@ function Staff() {
     </main> : <main className="staff-board">
       {demo && <aside className="staff-notice">Demonstração · 7 mesas de teste. As alterações são temporárias e não são partilhadas com outros dispositivos.</aside>}
       <div className="staff-dashboard-intro"><p>Le Bistrot · Gestão do restaurante</p><h1>Painel de gestão</h1><p>Receba pedidos, confirme reservas e acompanhe as mesas.</p></div>
-      <nav className="staff-dashboard-nav" aria-label="Gestão do restaurante">{([['reservations','Reservas'],['tables','Mesas'],['analytics','Estatísticas'],['content','Conteúdo']] as const).map(([value,label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav>
+      <nav className="staff-dashboard-nav" aria-label="Gestão do restaurante">{([['reservations','Reservas'],['tables','Mesas'],['analytics','Estatísticas'],['menu','Menu']] as const).map(([value,label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav>
       <section hidden={view !== 'tables'} aria-label="Disponibilidade das mesas">
       <div className="staff-title"><div><p>Gestão da sala</p><h1>As mesas, agora.</h1></div><p role="status">{demo ? 'Modo de demonstração' : !online ? 'Sem ligação · dados podem estar desatualizados' : loaded ? `Última atualização: ${updated}` : 'A verificar disponibilidade…'}</p></div>
       {error && <p role="alert" className="staff-error">{error}</p>}
@@ -107,7 +107,7 @@ function Staff() {
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>
-      <div hidden={view !== 'content'}><StaffContent client={view === 'content' ? db : null} demo={demo}/></div>
+      <div hidden={view !== 'menu'}><StaffMenu client={view === 'menu' ? db : null} demo={demo}/></div>
     </main>}
   </div>;
 }

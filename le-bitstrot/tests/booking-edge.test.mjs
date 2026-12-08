@@ -7,11 +7,11 @@ import ts from 'typescript';
 async function invoke(file, body, options = {}) {
   let handler, writes = 0, verifications = 0;
   const env = { SITE_ORIGINS: 'https://example.com', SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-only', TURNSTILE_SECRET_KEY: 'captcha-secret', ...options.env };
-  const shared = readFileSync(new URL('../supabase/functions/_shared/http.ts', import.meta.url), 'utf8').replace('export function', 'function');
+  const shared = readFileSync(new URL('../supabase/functions/_shared/http.ts', import.meta.url), 'utf8').replace(/\bexport /g, '');
   const source = readFileSync(new URL(`../supabase/functions/${file}/index.ts`, import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '');
   const code = ts.transpileModule(shared + '\n' + source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   vm.runInNewContext(code, {
-    Deno: { env: { get: name => env[name] }, serve: fn => { handler = fn; } }, Request, Response, URL, URLSearchParams, AbortSignal, Intl,
+    Deno: { env: { get: name => env[name] }, serve: fn => { handler = fn; } }, Request, Response, URL, URLSearchParams, AbortSignal, Intl, TextDecoder,
     console: { warn() {} },
     createClient: () => ({
       auth: { getUser: async () => ({ data: { user: options.user || null }, error: null }) },
@@ -60,4 +60,12 @@ test('staff decisions require a verified staff identity', async () => {
     assert.equal(result.response.status,options.user ? 403 : 401);
     assert.equal(result.writes,0); assert.equal(result.verifications,0);
   }
+});
+test('oversized request streams are rejected before booking or staff mutations', async () => {
+  for (const notes of ['x'.repeat(9000),'🌴'.repeat(2500)]) {
+    const result=await invoke('booking',{...booking,notes});
+    assert.equal(result.response.status,413);assert.equal(result.writes,0);assert.equal(result.verifications,0);
+  }
+  const staff=await invoke('staff-reservations',{id:booking.id,action:'approved',padding:'x'.repeat(3000)},{token:'valid',user:{id:'staff'},staff:{user_id:'staff'}});
+  assert.equal(staff.response.status,413);
 });

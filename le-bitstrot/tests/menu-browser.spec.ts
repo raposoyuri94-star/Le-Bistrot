@@ -21,7 +21,7 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   });
   await page.goto('staff.html');
   await page.getByLabel('Email',{exact:true}).fill('staff@example.com');await page.getByLabel('Palavra-passe').fill('test-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();
-  await page.getByRole('navigation',{name:'Gestão do restaurante'}).getByRole('button',{name:'Conteúdo',exact:true}).click();
+  await page.getByRole('navigation',{name:'Gestão do restaurante'}).getByRole('button',{name:'Menu',exact:true}).click();
   const editor=page.getByRole('form',{name:'Editar Bife com batatas fritas'});
   await editor.getByLabel('Nome do prato').fill('Bife especial');await editor.getByLabel('Preço (MZN)').fill('550.50');await editor.getByRole('button',{name:'Guardar alterações'}).click();
   await expect(page.getByText('Prato guardado. O menu será atualizado no website.')).toBeVisible();

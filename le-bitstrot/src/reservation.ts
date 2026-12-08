@@ -30,18 +30,3 @@ export function validateReservation(request: Reservation, now = new Date()) {
   if (!Number.isInteger(request.guests) || request.guests < 1 || request.guests > 20) return 'Escolha entre 1 e 20 pessoas. Para grupos maiores, contacte-nos pelo WhatsApp.';
   return '';
 }
-
-export function reservationMessage(request: Reservation) {
-  const date = new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${request.date}T12:00:00Z`));
-  return [
-    'Olá, Le Bistrot! Gostaria de pedir uma reserva.', '',
-    `Nome: ${request.name.trim()}`, `Telefone: ${request.phone.trim()}`,
-    `Data: ${date}`, `Hora: ${request.time} (Moçambique)`, `Pessoas: ${request.guests}`,
-    ...(request.notes.trim() ? [`Observações: ${request.notes.trim()}`] : []), '',
-    'Podem confirmar a disponibilidade? Aguardo a vossa confirmação.',
-  ].join('\n');
-}
-
-export function reservationWhatsAppUrl(request: Reservation) {
-  return `https://wa.me/${reservationPhone}?text=${encodeURIComponent(reservationMessage(request))}`;
-}

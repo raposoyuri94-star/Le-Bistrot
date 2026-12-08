@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {courses,type MenuItem} from './websiteContent';
-import './staff-content.css';
+import {courses,type MenuItem} from './menu';
+import './staff-menu.css';
 type Draft=Pick<MenuItem,'name'|'description'|'course'|'price'|'active'|'sort_order'>;
 const blank:Draft={name:'',description:'',course:'Entradas',price:0,active:true,sort_order:0};
 function MenuEditor({item,client,onSave,onCancel}:{item?:MenuItem;client:SupabaseClient;onSave:(item:MenuItem)=>void;onCancel?:()=>void}){
@@ -28,7 +28,7 @@ function MenuEditor({item,client,onSave,onCancel}:{item?:MenuItem;client:Supabas
     <div className="content-menu-actions"><button type="submit">{busy?'A guardar…':item?'Guardar alterações':'Adicionar prato'}</button>{onCancel&&<button type="button" onClick={onCancel}>Cancelar</button>}</div>
   </fieldset><p role="status">{message}</p></form>;
 }
-export default function StaffContent({client,demo}:{client:SupabaseClient|null;demo:boolean}){
+export default function StaffMenu({client,demo}:{client:SupabaseClient|null;demo:boolean}){
   const [items,setItems]=useState<MenuItem[]>([]),[adding,setAdding]=useState(false);
   const [loading,setLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   useEffect(()=>{

@@ -7,7 +7,7 @@ import ReservationForm from './ReservationForm';
 import LegalPage from './LegalPage';
 import AnalyticsConsent from './AnalyticsConsent';
 import { trackEvent } from './analytics';
-import { useMenu } from './websiteContent';
+import { useMenu } from './menu';
 
 const baseUrl = import.meta.env.BASE_URL;
 const siteUrl = (path: string) => baseUrl + path.replace(/^\//, '');
