@@ -1,5 +1,33 @@
 import { test, expect } from '@playwright/test';
 
+test('table save errors survive successful background refreshes until dismissed or corrected',async({page})=>{
+  const now=Date.now(),uid='073295d2-5122-44a0-9e18-2bc07a8d0520';
+  const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(now/1000)+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
+  const table={id:1,seats:2,status:'available',version:0};let reject=true;
+  await page.clock.install({time:now});
+  await page.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:new Date(now).toISOString()}}}));
+  await page.route('**/rest/v1/reservations*',route=>route.fulfill({json:[]}));
+  await page.route('**/rest/v1/menu_items*',route=>route.fulfill({json:[]}));
+  await page.route('**/rest/v1/restaurant_tables*',route=>{
+    if(route.request().method()==='PATCH'){
+      if(reject)return route.fulfill({status:409,json:{message:'Conflict'}});
+      Object.assign(table,route.request().postDataJSON());
+    }
+    return route.fulfill({json:[table]});
+  });
+  await page.goto('staff.html');await page.getByLabel('Email',{exact:true}).fill('staff@example.com');await page.getByLabel('Palavra-passe').fill('test-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('button',{name:'Mesas',exact:true}).click();
+  await page.locator('.staff-table').click();
+  const save=page.locator('.staff-editor').getByRole('button',{name:'Reservada',exact:true});
+  const error=page.getByRole('alert').filter({hasText:'Não foi possível guardar'});
+  await save.click();await expect(error).toBeVisible();
+  await page.clock.fastForward(10000);await expect(error).toBeVisible();
+  await page.getByRole('button',{name:'Fechar aviso',exact:true}).click();await expect(error).toHaveCount(0);
+  await save.click();await expect(error).toBeVisible();reject=false;
+  await save.click();await expect(error).toHaveCount(0);
+  await expect(page.locator('.staff-table')).toHaveClass(/reserved/);
+});
+
 test('all reservation pages are reachable; refusal/cancellation require confirmation and completed bookings are read-only',async({page})=>{
   const now=Date.now(),uid='073295d2-5122-44a0-9e18-2bc07a8d0520';
   const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(now/1000)+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
@@ -9,7 +37,7 @@ test('all reservation pages are reachable; refusal/cancellation require confirma
     ...Array.from({length:302},(_,i)=>({...base,id:`pending-${i}`,guest_name:`Pending ${i}`,status:'pending'})),
     {...base,id:'failed',guest_name:'Failed notification',status:'approved',reservation_notifications:{status:'failed'}},
     {...base,id:'finished',guest_name:'Completed guest',status:'approved',starts_at:iso(-7200000),ends_at:iso(-1800000)},
-    {...base,id:'uncertain',guest_name:'Unknown notification',status:'approved',reservation_notifications:{status:'unknown'}}];
+    {...base,id:'uncertain',guest_name:'Unknown notification',status:'approved',reservation_notifications:{status:'sending',updated_at:iso(-180000)}}];
   const writes:{id:string;action:string}[]=[];
   await page.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:iso(0)}}}));
   await page.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[]}));
@@ -40,6 +68,7 @@ test('all reservation pages are reachable; refusal/cancellation require confirma
   await failed.getByRole('button',{name:'Tentar enviar novamente',exact:true}).click();await expect.poll(()=>writes.length).toBe(2);
   await expect(failed.getByRole('button',{name:'Tentar enviar novamente',exact:true})).toHaveCount(0);
   await expect(page.locator('.staff-reservation').filter({hasText:'Unknown notification'}).getByRole('button',{name:'Tentar enviar novamente',exact:true})).toHaveCount(0);
+  await expect(page.locator('.staff-reservation').filter({hasText:'Unknown notification'})).toContainText('Resultado incerto');
   await failed.getByRole('button',{name:'Cancelar reserva',exact:true}).click();expect(writes).toHaveLength(2);
   await failed.getByRole('button',{name:'Manter reserva',exact:true}).click();expect(writes).toHaveLength(2);
   await failed.getByRole('button',{name:'Cancelar reserva',exact:true}).click();await failed.getByRole('button',{name:'Sim, confirmar',exact:true}).click();await expect.poll(()=>writes.length).toBe(3);

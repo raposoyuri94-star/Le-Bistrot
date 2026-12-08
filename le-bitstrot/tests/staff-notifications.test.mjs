@@ -19,7 +19,7 @@ async function invoke(options={}){
           then:resolve=>Promise.resolve({error:null,data:[]}).then(resolve)};
         return query;
       },
-      rpc:async()=>({data:options.claimed===false?null:{table_id:3,guests:2,phone:'+258841234567',starts_at:new Date(Date.now()+1800000).toISOString()}})
+      rpc:async name=>name==='recover_reservation_notification'?{error:options.recoveryError?{message:'Unavailable'}:null}:{data:options.claimed===false?null:{table_id:3,guests:2,phone:'+258841234567',starts_at:new Date(Date.now()+1800000).toISOString()}}
     }),
     fetch:async()=>{sends++;if(options.timeout)throw new Error('Timeout');return Response.json(options.status?{error:'Rejected'}:{messages:[{id:'provider-message'}]},{status:options.status||200});}
   });
@@ -37,4 +37,5 @@ test('only clear provider rejection becomes retryable; timeouts and server failu
 test('completed and already claimed bookings never contact the notification provider',async()=>{
   const completed=await invoke({completed:true});assert.equal(completed.status,409);assert.equal(completed.sends,0);
   const claimed=await invoke({claimed:false});assert.equal(claimed.json.notification,'already_processed');assert.equal(claimed.sends,0);
+  const recoveryError=await invoke({recoveryError:true});assert.equal(recoveryError.status,503);assert.equal(recoveryError.sends,0);
 });

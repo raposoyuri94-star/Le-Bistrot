@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import './booking.css';
 import { reservationStatus, staysOnPanel, countsOnPanel } from './staff-reservation-window';
-type Booking = { id: string; table_id: number; guest_name: string; phone: string; guests: number; notes: string; created_at: string; starts_at: string; ends_at: string; hold_until: string; status: string; whatsapp_consent: boolean; reservation_notifications: { status: string } | null };
+type Booking = { id: string; table_id: number; guest_name: string; phone: string; guests: number; notes: string; created_at: string; starts_at: string; ends_at: string; hold_until: string; status: string; whatsapp_consent: boolean; reservation_notifications: { status: string; updated_at: string } | null };
 const labels: Record<string, string> = { pending: 'Pendente', approved: 'Confirmada', declined: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada' };
 const notifications: Record<string, string> = { queued: 'Na fila', sending: 'Em processamento — confirme antes de reenviar', accepted: 'Aceite pelo WhatsApp (entrega não verificada)', failed: 'Falha no envio — contacte o cliente', unknown: 'Resultado incerto — confirme antes de reenviar' };
 export default function StaffReservations({ client, demo }: { client: SupabaseClient | null; demo: boolean }) {
@@ -28,7 +28,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
         const since = new Date(Date.now() - 86400000).toISOString();
         const all: Booking[] = [];
         for(let offset=0;active;offset+=300){
-          const {data,error}=await client.from('reservations').select('*,reservation_notifications(status)').gte('starts_at',since).lte('created_at',snapshot).order('starts_at').order('id').range(offset,offset+299);
+          const {data,error}=await client.from('reservations').select('*,reservation_notifications(status,updated_at)').gte('starts_at',since).lte('created_at',snapshot).order('starts_at').order('id').range(offset,offset+299);
           if(!active)return;
           if(error)throw error;
           all.push(...data as Booking[]);
@@ -55,6 +55,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
     finally { setBusy(null); setRefreshKey(value => value + 1); }
   };
   const status = (row: Booking) => reservationStatus(row, tick);
+  const notificationStatus=(row:Booking)=>row.reservation_notifications?.status==='sending'&&Date.parse(row.reservation_notifications.updated_at)<=tick-120000?'unknown':row.reservation_notifications?.status||'queued';
   const visible = rows.filter(row => staysOnPanel(row, tick) && (filter === 'all' || (status(row) === filter && countsOnPanel(row, tick))));
   const lastPage = Math.max(0, Math.ceil(visible.length/300)-1);
   const currentPage = Math.min(page,lastPage);
@@ -71,7 +72,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
         <p>{new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.starts_at))} · Moçambique</p>
         <p><strong>{row.guest_name}</strong> · <a href={`tel:${row.phone}`}>{row.phone}</a></p>{row.notes && <p>Observações: {row.notes}</p>}
         {status(row) === 'pending' && <p>Decidir até {new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.hold_until))}.</p>}
-        {row.status === 'approved' && <p>WhatsApp: {!row.whatsapp_consent ? 'Sem autorização do cliente' : notifications[row.reservation_notifications?.status || 'queued']}</p>}
+        {row.status === 'approved' && <p>WhatsApp: {!row.whatsapp_consent ? 'Sem autorização do cliente' : notifications[notificationStatus(row)]}</p>}
         <div className="staff-reservation-actions">
           {status(row) === 'pending' && <><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'approved')}>{busy === row.id ? 'A guardar…' : 'Confirmar reserva'}</button><button disabled={!!busy || !loaded} onClick={() => setConfirmation({id:row.id,action:'declined'})}>Recusar</button></>}
           {row.status === 'approved' && Date.parse(row.ends_at)>tick && <button disabled={!!busy || !loaded} onClick={() => setConfirmation({id:row.id,action:'cancelled'})}>Cancelar reserva</button>}

@@ -5,6 +5,7 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   const now=Math.floor(Date.now()/1000);
   const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:now+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
   const items=[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Bife com batatas fritas',description:'Bife e batatas',course:'Pratos principais',price:32,active:true,sort_order:0,version:0}];
+  let loseCreationResponse=true;
   await context.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()}}}));
   await context.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[]}));
   await context.route('**/rest/v1/reservations*',route=>route.fulfill({json:[]}));
@@ -20,8 +21,13 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
       return route.fulfill({json:index<0?[]:items.splice(index,1)});
     }
     if(request.method()==='POST'){
-      const row={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',version:0,...request.postDataJSON()};items.push(row);return route.fulfill({json:[row]});
+      const existing=items.find(item=>item.id===request.postDataJSON().id);
+      if(existing)return route.fulfill({json:[]});
+      const row={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',version:0,...request.postDataJSON()};items.push(row);
+      if(loseCreationResponse){loseCreationResponse=false;return route.abort('failed');}
+      return route.fulfill({json:[row]});
     }
+    if(url.searchParams.has('id'))return route.fulfill({json:items.filter(item=>'eq.'+item.id===url.searchParams.get('id'))});
     return route.fulfill({json:url.searchParams.has('active')?items.filter(item=>item.active):items});
   });
   await page.goto('staff.html');
@@ -64,6 +70,10 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await expect(add.getByLabel('Preço (MZN)')).toHaveValue('300');
   expect(items).toHaveLength(1);
   await add.getByRole('button',{name:'Adicionar prato',exact:true}).click();
+  await expect(add.getByRole('status')).toContainText('Não foi possível guardar');
+  expect(items).toHaveLength(2);
+  await add.getByRole('button',{name:'Adicionar prato',exact:true}).click();
+  expect(items).toHaveLength(2);
   await expect(page.getByRole('form',{name:'Editar Salada da casa'})).toBeVisible();
   await customer.reload();await customer.getByRole('tab',{name:'Entradas',exact:true}).click();await expect(customer.locator('.dish')).toContainText('Salada da casa');
   const salad=page.getByRole('form',{name:'Editar Salada da casa'});

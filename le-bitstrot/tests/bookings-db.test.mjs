@@ -19,6 +19,7 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
     await db.exec(readFileSync(new URL('../supabase/migrations/20261207195138_reservation_requests.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208025602_manager_table_availability.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208135510_staff_workflow_safety.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261208140709_staff_recovery_and_menu_idempotency.sql', import.meta.url), 'utf8'));
     await db.exec(`insert into public.staff_members values ('073295d2-5122-44a0-9e18-2bc07a8d0520');`);
     const start = new Date(Date.now() + 3 * 86400000); start.setUTCHours(10,0,0,0);
     const request = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, 'Ana', '+258841234567', 2, '', start.toISOString(), true];
@@ -120,6 +121,27 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
       await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
       await db.query("update public.reservations set status='cancelled' where id=$1", [request[0]]);
       assert.equal((await db.query('select status from public.reservations where id=$1',[request[0]])).rows[0].status,'cancelled');
+    });
+    await t.test('stale sends recover to unknown and stop blocking cancellation without permitting a resend',async()=>{
+      const id='55555555-5555-4555-8555-555555555555';
+      await role('service_role');await submit({0:id,1:5});
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      await db.query("update public.reservations set status='approved' where id=$1",[id]);
+      await assert.rejects(db.query('select public.recover_reservation_notification($1)',[id]),/permission denied/);
+      await role('service_role');
+      assert.ok((await db.query('select public.claim_reservation_notification($1) as claimed',[id])).rows[0].claimed);
+      await db.query('select public.recover_reservation_notification($1)',[id]);
+      assert.equal((await db.query('select status from public.reservation_notifications where reservation_id=$1',[id])).rows[0].status,'sending');
+      await db.query("update public.reservation_notifications set updated_at=now()-interval '3 minutes' where reservation_id=$1",[id]);
+      await db.exec('begin');
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      await db.query("update public.reservations set status='cancelled' where id=$1",[id]);
+      await db.exec('rollback');await role('service_role');
+      await db.query('select public.recover_reservation_notification($1)',[id]);
+      assert.equal((await db.query('select status from public.reservation_notifications where reservation_id=$1',[id])).rows[0].status,'unknown');
+      assert.equal((await db.query('select public.claim_reservation_notification($1) as claimed',[id])).rows[0].claimed,null);
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      await db.query("update public.reservations set status='cancelled' where id=$1",[id]);
     });
     await t.test('completed bookings cannot be cancelled or send confirmations, including direct staff writes',async()=>{
       await role('service_role');

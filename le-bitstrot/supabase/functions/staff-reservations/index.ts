@@ -14,6 +14,9 @@ Deno.serve(async (request: Request) => {
     if (!staff) return reply({ error: 'Forbidden' }, 403);
     const { id, action } = await readJson(request, 2000);
     if (!/^[0-9a-f-]{36}$/i.test(id || '') || !['approved','declined','cancelled','notify'].includes(action)) return reply({ error: 'Pedido inválido.' }, 400);
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const {error:recoveryError}=await admin.rpc('recover_reservation_notification',{p_id:id});
+    if(recoveryError)return reply({error:'Não foi possível verificar a notificação. Tente novamente.'},503);
     if (action !== 'notify') {
       let change = client.from('reservations').update({ status: action }).eq('id', id).eq('status', action === 'cancelled' ? 'approved' : 'pending');
       if(action==='cancelled')change=change.gt('ends_at',new Date().toISOString());
@@ -21,7 +24,6 @@ Deno.serve(async (request: Request) => {
       if (error || !data?.length) return reply({ error: 'O pedido mudou, expirou ou a mesa está indisponível. Atualize a lista.' }, 409);
     }
     if (action === 'declined' || action === 'cancelled') return reply({ ok: true });
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const { data: current, error: currentError } = await client.from('reservations').select('whatsapp_consent,ends_at').eq('id', id).eq('status', 'approved').maybeSingle();
     if(currentError||!current||Date.parse(current.ends_at)<=Date.now())return reply({error:'Reserva concluída ou indisponível. Atualize a lista.'},409);
     if (!current.whatsapp_consent) return reply({ ok: true, notification: 'no_consent' });

@@ -35,3 +35,9 @@ RLS helper and disabled public signup. The remaining advisor warning concerns
 Auth leaked-password protection, which requires a paid Supabase plan.
 
 Staff can permanently delete a dish with **Remover prato / Sim, remover**. Cancel keeps it unchanged. Apply `20261208131653_staff_remove_menu_items.sql` after the menu migration to enable staff-only deletion. Version checks reject stale removals. Public menus refresh within 15 seconds. Use visibility instead for temporary hiding.
+
+Creation uses one generated dish ID per open draft. Retrying after a lost response
+inserts nothing on conflict and reads the already-saved dish without overwriting
+it. Apply `20261208140727_menu_creation_request_ids.sql` to allow staff to insert
+the ID; existing staff-only RLS still applies. Closing/discarding the draft starts
+a separate creation attempt.

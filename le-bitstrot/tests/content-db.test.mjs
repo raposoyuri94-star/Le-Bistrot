@@ -14,6 +14,7 @@ test('menu management permissions and public visibility',async t=>{
     await db.exec(readFileSync(new URL('../supabase/migrations/001_staff_tables.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208033631_editable_website_content.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208131653_staff_remove_menu_items.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261208140727_menu_creation_request_ids.sql',import.meta.url),'utf8'));
     await db.exec("insert into public.staff_members values('073295d2-5122-44a0-9e18-2bc07a8d0520')");
     const role=async(name,uid='')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec(`set role ${name}`);};
     await t.test('public can read nine active items but cannot change prices',async()=>{
@@ -40,6 +41,16 @@ test('menu management permissions and public visibility',async t=>{
       await role('anon');assert.equal((await db.query("select * from public.menu_items where name='Bife especial'")).rows.length,0);
       assert.equal((await db.query("select * from public.menu_items where name='Novo prato'")).rows.length,1);
       await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');assert.equal((await db.query("select * from public.menu_items where name='Bife especial'")).rows.length,1);
+    });
+    await t.test('creation retries reuse the ID without changing an existing dish',async()=>{
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      const sql="insert into public.menu_items(id,name,course,price) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',$1,'Entradas',123) on conflict(id) do nothing returning id";
+      assert.equal((await db.query(sql,['Retry dish'])).rows.length,1);
+      assert.equal((await db.query(sql,['Changed retry'])).rows.length,0);
+      assert.equal((await db.query("select name from public.menu_items where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'")).rows[0].name,'Retry dish');
+      await db.exec("delete from public.menu_items where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'");
+      await role('authenticated','11111111-1111-4111-8111-111111111111');
+      await assert.rejects(db.query(sql,['Unauthorized']),/row-level security/);
     });
     await t.test('staff removal checks versions and deletes active and hidden dishes',async()=>{
       await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');

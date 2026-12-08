@@ -8,6 +8,7 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuIt
   const [draft,setDraft]=useState<Draft>(item||blank),[price,setPrice]=useState(String(item?.price||0));
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
+  const [creationId]=useState(()=>crypto.randomUUID());
   const original=item||blank;
   const dirty=(Object.keys(blank) as (keyof Draft)[]).some(key=>draft[key]!==original[key])||price!==String(original.price);
   useEffect(()=>{onDirty(item?.id||'new',dirty);return()=>onDirty(item?.id||'new',false);},[dirty,item?.id,onDirty]);
@@ -28,9 +29,10 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuIt
     setBusy(true);setMessage('');
     const payload={name:draft.name.trim(),description:draft.description.trim(),course:draft.course,price:amount,active:draft.active,sort_order:draft.sort_order};
     try{
-      const result=item
+      let result=item
         ?await client.from('menu_items').update({...payload,version:item.version+1}).eq('id',item.id).eq('version',item.version).select()
-        :await client.from('menu_items').insert(payload).select();
+        :await client.from('menu_items').upsert({id:creationId,...payload},{onConflict:'id',ignoreDuplicates:true}).select();
+      if(!item&&!result.error&&!result.data?.length)result=await client.from('menu_items').select('*').eq('id',creationId);
       if(result.error||!result.data?.length)throw new Error();
       const saved=result.data[0] as MenuItem;setDraft(saved);setPrice(String(saved.price));onSave(saved);setMessage('Prato guardado. O menu será atualizado no website.');
     }catch{setMessage('Não foi possível guardar. Verifique a ligação e atualize o menu se outra pessoa editou este prato.');}finally{setBusy(false);}

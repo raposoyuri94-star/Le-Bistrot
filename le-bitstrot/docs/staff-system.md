@@ -24,6 +24,13 @@ active, using an atomic claim. Accepted, sending and uncertain outcomes cannot
 be claimed again. Timeouts and provider server errors are marked uncertain.
 Apply `20261208135510_staff_workflow_safety.sql` and deploy `staff-reservations`
 alongside this frontend version to enable these backend safeguards.
+Apply `20261208140709_staff_recovery_and_menu_idempotency.sql` for interrupted
+notification recovery. Sending claims older than two minutes are treated as
+uncertain, cannot be resent and no longer block cancellation indefinitely.
+The private function recovers stale claims before a staff decision or send attempt;
+fresh claims continue blocking cancellation. Only service_role can call recovery.
+Table-save errors remain visible after successful background reads until dismissed
+with **Fechar aviso** or cleared by a successful save.
 Confirmation is saved on the website even when WhatsApp is not configured;
 notification status is shown separately. Use **Mesas** for physical availability
 and **Estatísticas** for GA4 reports.
