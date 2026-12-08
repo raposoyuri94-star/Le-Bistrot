@@ -15,13 +15,16 @@ Deno.serve(async (request: Request) => {
     const { id, action } = await readJson(request, 2000);
     if (!/^[0-9a-f-]{36}$/i.test(id || '') || !['approved','declined','cancelled','notify'].includes(action)) return reply({ error: 'Pedido inválido.' }, 400);
     if (action !== 'notify') {
-      const { data, error } = await client.from('reservations').update({ status: action }).eq('id', id).eq('status', action === 'cancelled' ? 'approved' : 'pending').select('id');
+      let change = client.from('reservations').update({ status: action }).eq('id', id).eq('status', action === 'cancelled' ? 'approved' : 'pending');
+      if(action==='cancelled')change=change.gt('ends_at',new Date().toISOString());
+      const { data, error } = await change.select('id');
       if (error || !data?.length) return reply({ error: 'O pedido mudou, expirou ou a mesa está indisponível. Atualize a lista.' }, 409);
     }
     if (action === 'declined' || action === 'cancelled') return reply({ ok: true });
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    const { data: current } = await client.from('reservations').select('whatsapp_consent').eq('id', id).eq('status', 'approved').maybeSingle();
-    if (!current?.whatsapp_consent) return reply({ ok: true, notification: 'no_consent' });
+    const { data: current, error: currentError } = await client.from('reservations').select('whatsapp_consent,ends_at').eq('id', id).eq('status', 'approved').maybeSingle();
+    if(currentError||!current||Date.parse(current.ends_at)<=Date.now())return reply({error:'Reserva concluída ou indisponível. Atualize a lista.'},409);
+    if (!current.whatsapp_consent) return reply({ ok: true, notification: 'no_consent' });
     const accessToken = Deno.env.get('WHATSAPP_ACCESS_TOKEN'), phoneId = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID');
     const template = Deno.env.get('WHATSAPP_TEMPLATE_NAME'), language = Deno.env.get('WHATSAPP_TEMPLATE_LANGUAGE');
     const version = Deno.env.get('WHATSAPP_GRAPH_VERSION');
@@ -37,7 +40,7 @@ Deno.serve(async (request: Request) => {
         body: JSON.stringify({ messaging_product: 'whatsapp', to: reservation.phone.replace(/\D/g, ''), type: 'template', template: { name: template, language: { code: language }, components: [{ type: 'body', parameters: [date,time,String(reservation.table_id),String(reservation.guests)].map(text => ({ type: 'text', text })) }] } }), signal: AbortSignal.timeout(15000) });
       const result = await response.json();
       if (response.ok && result.messages?.[0]?.id) { status = 'accepted'; messageId = result.messages[0].id; }
-      else status = response.ok ? 'unknown' : 'failed';
+      else status = !response.ok && response.status < 500 && response.status !== 408 ? 'failed' : 'unknown';
     } catch { /* An ambiguous timeout must not cause an automatic duplicate message. */ }
     const { error: saveError } = await admin.from('reservation_notifications').update({ status, provider_message_id: messageId, updated_at: new Date().toISOString() }).eq('reservation_id', id).eq('status', 'sending');
     return reply({ ok: true, notification: saveError ? 'unknown' : status });

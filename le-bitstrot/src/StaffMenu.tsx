@@ -1,13 +1,16 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {courses,type MenuItem} from './menu';
 import './staff-menu.css';
 type Draft=Pick<MenuItem,'name'|'description'|'course'|'price'|'active'|'sort_order'>;
 const blank:Draft={name:'',description:'',course:'Entradas',price:0,active:true,sort_order:0};
-function MenuEditor({item,client,onSave,onCancel,onRemove}:{item?:MenuItem;client:SupabaseClient;onSave:(item:MenuItem)=>void;onCancel?:()=>void;onRemove?:(id:string)=>void}){
+function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuItem;client:SupabaseClient;onSave:(item:MenuItem)=>void;onCancel?:()=>void;onRemove?:(id:string)=>void;onDirty:(id:string,dirty:boolean)=>void}){
   const [draft,setDraft]=useState<Draft>(item||blank),[price,setPrice]=useState(String(item?.price||0));
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
+  const original=item||blank;
+  const dirty=(Object.keys(blank) as (keyof Draft)[]).some(key=>draft[key]!==original[key])||price!==String(original.price);
+  useEffect(()=>{onDirty(item?.id||'new',dirty);return()=>onDirty(item?.id||'new',false);},[dirty,item?.id,onDirty]);
   const remove=async()=>{
     if(!item||!onRemove||busy)return;
     setBusy(true);setMessage('');
@@ -40,10 +43,16 @@ function MenuEditor({item,client,onSave,onCancel,onRemove}:{item?:MenuItem;clien
     {confirmRemoval&&<div className="content-menu-confirm" role="group" aria-label="Confirmar remoção"><p>Remover definitivamente “{item?.name}”? Para ocultar temporariamente, desmarque a opção de visibilidade.</p><div className="content-menu-actions"><button type="button" className="content-menu-remove" onClick={()=>void remove()}>{busy?'A remover…':'Sim, remover'}</button><button type="button" onClick={()=>setConfirmRemoval(false)}>Cancelar</button></div></div>}
   </fieldset><p role="status">{message}</p></form>;
 }
-export default function StaffMenu({client,demo}:{client:SupabaseClient|null;demo:boolean}){
+export default function StaffMenu({client,demo,onDirtyChange}:{client:SupabaseClient|null;demo:boolean;onDirtyChange:(dirty:boolean)=>void}){
   const [items,setItems]=useState<MenuItem[]>([]),[adding,setAdding]=useState(false);
   const [notice,setNotice]=useState('');
   const [loading,setLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+  const [dirtyItems,setDirtyItems]=useState<Record<string,boolean>>({});
+  const [confirmRefresh,setConfirmRefresh]=useState(false);
+  const dirty=Object.values(dirtyItems).some(Boolean);
+  const trackDirty=useCallback((id:string,value:boolean)=>setDirtyItems(previous=>previous[id]===value?previous:{...previous,[id]:value}),[]);
+  useEffect(()=>{onDirtyChange(dirty);return()=>onDirtyChange(false);},[dirty,onDirtyChange]);
+  const refresh=()=>{setConfirmRefresh(false);setAdding(false);setRevision(value=>value+1);};
   useEffect(()=>{
     if(!client||demo)return;let active=true;setLoading(true);setError('');
     void client.from('menu_items').select('*').order('course').order('sort_order').order('name').then(({data,error})=>{
@@ -51,14 +60,16 @@ export default function StaffMenu({client,demo}:{client:SupabaseClient|null;demo
       setLoading(false);
     });return()=>{active=false;};
   },[client,demo,revision]);
-  return <section className="staff-content" aria-labelledby="content-title"><div className="staff-title"><div><h2 id="content-title">Menu e preços</h2><p>Adicione pratos, altere os detalhes e atualize os preços em meticais.</p></div><button disabled={!client||loading} onClick={()=>setRevision(value=>value+1)}>Atualizar menu</button></div>
+  return <section className="staff-content" aria-labelledby="content-title"><div className="staff-title"><div><h2 id="content-title">Menu e preços</h2><p>Adicione pratos, altere os detalhes e atualize os preços em meticais.</p></div><button disabled={!client||loading} onClick={()=>dirty?setConfirmRefresh(true):refresh()}>Atualizar menu</button></div>
+    {dirty&&<p role="status">Existem alterações por guardar.</p>}
+    {confirmRefresh&&<div className="staff-notice" role="group" aria-label="Descartar alterações"><p>Atualizar o menu vai descartar as alterações por guardar.</p><button onClick={refresh}>Descartar e atualizar</button><button onClick={()=>setConfirmRefresh(false)}>Continuar a editar</button></div>}
     {demo?<p className="staff-notice">A edição do menu requer uma conta autorizada e a base de dados ligada.</p>:<>
       {loading&&<p role="status">A carregar menu…</p>}{error&&<p role="alert" className="staff-error">{error}</p>}
       {!loading&&!error&&client&&<><p className="staff-help">Guarde cada prato para publicar. As alterações aparecem no website em até 15 segundos. Desmarque a opção de visibilidade para retirar um prato do menu sem apagar o registo.</p><button disabled={adding} onClick={()=>setAdding(true)}>Novo prato</button>
-        {adding&&<MenuEditor client={client} onCancel={()=>setAdding(false)} onSave={saved=>{setItems(previous=>[...previous,saved]);setAdding(false);}}/>}
+        {adding&&<MenuEditor client={client} onDirty={trackDirty} onCancel={()=>setAdding(false)} onSave={saved=>{setItems(previous=>[...previous,saved]);setAdding(false);}}/>}
         <p role="status">{notice}</p>
         {!items.length&&<p>Ainda não existem pratos. Use “Novo prato” para adicionar.</p>}
-        <div className="content-menu-grid">{items.map(item=><MenuEditor key={`${item.id}-${revision}`} item={item} client={client} onRemove={id=>{setItems(previous=>previous.filter(row=>row.id!==id));setNotice('Prato removido do menu.');}} onSave={saved=>{setNotice('');setItems(previous=>previous.map(row=>row.id===saved.id?saved:row));}}/>)}</div>
+        <div className="content-menu-grid">{items.map(item=><MenuEditor key={`${item.id}-${revision}`} item={item} client={client} onDirty={trackDirty} onRemove={id=>{setItems(previous=>previous.filter(row=>row.id!==id));setNotice('Prato removido do menu.');}} onSave={saved=>{setNotice('');setItems(previous=>previous.map(row=>row.id===saved.id?saved:row));}}/>)}</div>
       </>}
     </>}
   </section>;

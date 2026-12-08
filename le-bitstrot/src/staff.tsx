@@ -30,6 +30,14 @@ function Staff() {
   const [selected, setSelected] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'menu'>('reservations');
+  const [menuDirty,setMenuDirty]=useState(false);
+  const [confirmLeave,setConfirmLeave]=useState(false);
+  useEffect(()=>{
+    if(!menuDirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return()=>window.removeEventListener('beforeunload',warn);
+  },[menuDirty]);
   useEffect(() => {
     if (!db) return;
     let active = true;
@@ -83,6 +91,7 @@ function Staff() {
     finally { setBusy(false); }
   };
   const leave = async () => {
+    setConfirmLeave(false);
     if (db && !demo) { const { error } = await db.auth.signOut(); if (error) { setError('Não foi possível terminar a sessão. Tente novamente.'); return; } }
     setDemo(false); setTables([]); setLoaded(false); setSelected(null); setError(''); setView('reservations');
   };
@@ -91,7 +100,8 @@ function Staff() {
   const displayStatus = (row: Table) => tableAvailability(row.status, booked(row.id));
   const table = tables.find(row => row.id === selected);
   return <div className="staff-shell">
-    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
+    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
+    {active&&confirmLeave&&<div className="staff-notice" role="group" aria-label="Confirmar saída"><p>Existem alterações ao menu por guardar. Sair vai descartá-las.</p><button onClick={()=>void leave()}>Sair e descartar</button><button onClick={()=>setConfirmLeave(false)}>Continuar a editar</button></div>}
     {!active ? <main className="staff-login"><p>Gestão da sala</p><h1>Bem-vindo à equipa.</h1><p>Consulte e atualize a disponibilidade das mesas.</p>
       {db ? <form onSubmit={async event => {
         if (!db) return;
@@ -116,7 +126,7 @@ function Staff() {
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>
-      <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo}/></div>
+      <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo} onDirtyChange={setMenuDirty}/></div>
     </main>}
   </div>;
 }

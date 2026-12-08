@@ -18,6 +18,7 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
     await db.exec(readFileSync(new URL('../supabase/migrations/001_staff_tables.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261207195138_reservation_requests.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../supabase/migrations/20261208025602_manager_table_availability.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261208135510_staff_workflow_safety.sql', import.meta.url), 'utf8'));
     await db.exec(`insert into public.staff_members values ('073295d2-5122-44a0-9e18-2bc07a8d0520');`);
     const start = new Date(Date.now() + 3 * 86400000); start.setUTCHours(10,0,0,0);
     const request = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, 'Ana', '+258841234567', 2, '', start.toISOString(), true];
@@ -97,6 +98,17 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
       await db.exec("update public.reservations set status='approved' where id='99999999-9999-4999-8999-999999999999'");
       assert.equal((await db.query('select count(*)::int as n from public.reservation_notifications')).rows[0].n, 1);
     });
+    await t.test('failed sends can be retried once while uncertain and accepted sends cannot', async () => {
+      await role('service_role');
+      for(const status of ['unknown','accepted','sending']){
+        await db.query('update public.reservation_notifications set status=$1 where reservation_id=$2',[status,request[0]]);
+        assert.equal((await db.query('select public.claim_reservation_notification($1) as claimed',[request[0]])).rows[0].claimed,null);
+      }
+      await db.query("update public.reservation_notifications set status='failed' where reservation_id=$1",[request[0]]);
+      assert.ok((await db.query('select public.claim_reservation_notification($1) as claimed',[request[0]])).rows[0].claimed);
+      assert.equal((await db.query('select public.claim_reservation_notification($1) as claimed',[request[0]])).rows[0].claimed,null);
+      await db.query("update public.reservation_notifications set status='queued' where reservation_id=$1",[request[0]]);
+    });
     await t.test('only one worker claims a notification; in-flight confirmations block cancellation', async () => {
       await role('service_role');
       assert.ok((await db.query('select public.claim_reservation_notification($1) as claimed', [request[0]])).rows[0].claimed);
@@ -108,6 +120,16 @@ test('reservation PostgreSQL constraints, staff permissions and notification que
       await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
       await db.query("update public.reservations set status='cancelled' where id=$1", [request[0]]);
       assert.equal((await db.query('select status from public.reservations where id=$1',[request[0]])).rows[0].status,'cancelled');
+    });
+    await t.test('completed bookings cannot be cancelled or send confirmations, including direct staff writes',async()=>{
+      await role('service_role');
+      const id='99999999-9999-4999-8999-999999999999';
+      await db.query("update public.reservations set starts_at=now()-interval '2 hours',ends_at=now()-interval '30 minutes',whatsapp_consent=true where id=$1",[id]);
+      await db.query("insert into public.reservation_notifications(reservation_id,status) values($1,'failed')",[id]);
+      assert.equal((await db.query('select public.claim_reservation_notification($1) as claimed',[id])).rows[0].claimed,null);
+      await role('authenticated','073295d2-5122-44a0-9e18-2bc07a8d0520');
+      await assert.rejects(db.query("update public.reservations set status='cancelled' where id=$1",[id]),/Completed reservations/);
+      await assert.rejects(db.query('select public.claim_reservation_notification($1)',[id]),/permission denied/);
     });
   } finally { await db.close(); }
 });

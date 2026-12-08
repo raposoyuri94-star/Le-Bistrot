@@ -8,13 +8,22 @@ by database authorization, not by keeping the URL secret.
 
 After signing in, the manager dashboard opens **Reservas** first. It lists
 pending guest requests, with **Confirmar reserva** and **Recusar** actions.
-Confirmed requests appear under **Confirmada** and can be cancelled. The summary
-counts include up to 300 loaded requests from the rolling scheduled-start window
+Confirmed requests appear under **Confirmada** and can be cancelled before their
+scheduled end. Refusal and cancellation require a second confirmation. The summary
+counts include all pages from the rolling scheduled-start window
 (since 24 hours ago). Declined and expired requests disappear from the panel and
 counts 24 hours after client submission (`created_at`), without deleting records.
 Confirmed requests stop counting at `ends_at` (normally start plus 90 minutes);
 completed confirmations remain under **Todos** within the loaded window.
 Requests refresh every five seconds and through database changes.
+Requests load in stable batches and display 300 per page with Anterior/Seguinte.
+Hidden archived requests do not consume display slots. Completed bookings are
+read-only for cancellation in both the UI and the database trigger.
+Failed WhatsApp notifications can be explicitly retried while the booking is
+active, using an atomic claim. Accepted, sending and uncertain outcomes cannot
+be claimed again. Timeouts and provider server errors are marked uncertain.
+Apply `20261208135510_staff_workflow_safety.sql` and deploy `staff-reservations`
+alongside this frontend version to enable these backend safeguards.
 Confirmation is saved on the website even when WhatsApp is not configured;
 notification status is shown separately. Use **Mesas** for physical availability
 and **Estatísticas** for GA4 reports.

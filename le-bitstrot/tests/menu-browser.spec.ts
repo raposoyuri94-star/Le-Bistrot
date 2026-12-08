@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('manager edits dishes/prices and public menu reflects saved and hidden items',async({context,page})=>{
+  test.setTimeout(60000);
   const uid='073295d2-5122-44a0-9e18-2bc07a8d0520';
   const now=Math.floor(Date.now()/1000);
   const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:now+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
@@ -28,6 +29,17 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await page.getByRole('navigation',{name:'Gestão do restaurante'}).getByRole('button',{name:'Menu',exact:true}).click();
   const editor=page.getByRole('form',{name:'Editar Bife com batatas fritas'});
   await editor.getByLabel('Nome do prato').fill('Bife especial');await editor.getByLabel('Preço (MZN)').fill('550.50');
+  await page.getByRole('button',{name:'Atualizar menu',exact:true}).click();
+  await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();
+  await expect(editor.getByLabel('Nome do prato')).toHaveValue('Bife especial');
+  await page.getByRole('button',{name:'Terminar sessão',exact:true}).click();
+  await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();
+  await expect(editor.getByLabel('Preço (MZN)')).toHaveValue('550.50');
+  let warned=false;
+  page.once('dialog',async dialog=>{warned=dialog.type()==='beforeunload';await dialog.dismiss();});
+  await page.reload({timeout:1500}).catch(()=>{});
+  await expect.poll(()=>warned).toBe(true);
+  await expect(editor.getByLabel('Nome do prato')).toHaveValue('Bife especial');
   const navigation=page.getByRole('navigation',{name:'Gestão do restaurante'});
   for(const tab of ['Reservas','Mesas','Estatísticas']){
     await navigation.getByRole('button',{name:tab,exact:true}).click();
@@ -72,5 +84,10 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   expect(items).toHaveLength(1);
   await customer.reload();await customer.getByRole('tab',{name:'Entradas',exact:true}).click();
   await expect(customer.locator('.dish')).toHaveCount(0);
+  const retained=page.getByRole('form',{name:'Editar Bife especial'});
+  await retained.getByLabel('Nome do prato').fill('Unsaved temporary change');
+  await page.getByRole('button',{name:'Atualizar menu',exact:true}).click();
+  await page.getByRole('button',{name:'Descartar e atualizar',exact:true}).click();
+  await expect(retained.getByLabel('Nome do prato')).toHaveValue('Bife especial');
   await page.screenshot({path:test.info().outputPath('manager-menu.png'),fullPage:true});
 });

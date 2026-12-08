@@ -15,6 +15,8 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
   const [loaded, setLoaded] = useState(false);
   const [tick, setTick] = useState(Date.now());
   const [refreshKey, setRefreshKey] = useState(0);
+  const [page, setPage] = useState(0);
+  const [confirmation, setConfirmation] = useState<{id:string; action:string}|null>(null);
   useEffect(() => {
     if (!client || demo) return;
     let active = true, pending = false;
@@ -22,10 +24,18 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
       if (pending) return;
       pending = true;
       try {
-        const { data, error } = await client.from('reservations').select('*,reservation_notifications(status)').gte('starts_at', new Date(Date.now() - 86400000).toISOString()).order('starts_at').limit(300);
+        const snapshot = new Date().toISOString();
+        const since = new Date(Date.now() - 86400000).toISOString();
+        const all: Booking[] = [];
+        for(let offset=0;active;offset+=300){
+          const {data,error}=await client.from('reservations').select('*,reservation_notifications(status)').gte('starts_at',since).lte('created_at',snapshot).order('starts_at').order('id').range(offset,offset+299);
+          if(!active)return;
+          if(error)throw error;
+          all.push(...data as Booking[]);
+          if(data.length<300)break;
+        }
         if (!active) return;
-        if (error) throw error;
-        setRows(data as Booking[]); setLoaded(true); setError(''); setTick(Date.now());
+        setRows(all); setLoaded(true); setError(''); setTick(Date.now());
       } catch { if (active) { setLoaded(false); setError('Não foi possível consultar as reservas. Verifique a ligação e se a nova migração foi executada.'); } }
       finally { pending = false; if (active) setLoading(false); }
     };
@@ -36,7 +46,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
   }, [client, demo, refreshKey]);
   const decide = async (id: string, action: string) => {
     if (!client) return;
-    setBusy(id); setNotice('');
+    setBusy(id); setNotice(''); setConfirmation(null);
     try {
       const { data, error } = await client.functions.invoke('staff-reservations', { body: { id, action } });
       if (error) { let message = 'Não foi possível guardar. Atualize a lista antes de tentar novamente.'; try { message = (await error.context.json()).error || message; } catch { /* No response body. */ } throw new Error(message); }
@@ -46,25 +56,31 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
   };
   const status = (row: Booking) => reservationStatus(row, tick);
   const visible = rows.filter(row => staysOnPanel(row, tick) && (filter === 'all' || (status(row) === filter && countsOnPanel(row, tick))));
+  const lastPage = Math.max(0, Math.ceil(visible.length/300)-1);
+  const currentPage = Math.min(page,lastPage);
+  const pageRows = visible.slice(currentPage*300,(currentPage+1)*300);
   return <section className="staff-reservations" aria-labelledby="reservations-title"><h2 id="reservations-title">Pedidos de reserva</h2>
     <p className="staff-help">Os pedidos dos clientes chegam como pendentes. Use “Confirmar reserva” para confirmar no site ou “Recusar” para libertar a mesa. O envio de WhatsApp é acompanhado separadamente.</p>
     {demo ? <p className="staff-notice">Os pedidos reais aparecem depois de ligar a base de dados e publicar as funções de reservas.</p> : <>
       <div className="staff-summary" aria-label="Resumo dos pedidos em acompanhamento">{(['pending','approved','declined','expired'] as const).map(value => <div key={value}><strong>{loaded ? rows.filter(row => status(row) === value && countsOnPanel(row, tick)).length : '—'}</strong><span>{value === 'pending' ? 'Pendentes' : value === 'approved' ? 'Confirmadas' : value === 'declined' ? 'Recusadas' : 'Expiradas'}</span></div>)}</div>
-      <div className="staff-reservation-filter">{['pending','approved','all'].map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? 'Todos' : labels[value]}</button>)}<button onClick={() => setRefreshKey(value => value + 1)}>Atualizar</button></div>
+      <div className="staff-reservation-filter">{['pending','approved','all'].map(value => <button key={value} aria-pressed={filter === value} onClick={() => {setFilter(value);setPage(0);setConfirmation(null);}}>{value === 'all' ? 'Todos' : labels[value]}</button>)}<button onClick={() => setRefreshKey(value => value + 1)}>Atualizar</button></div>
       {loading && <p role="status">A carregar pedidos…</p>}{error && <p className="staff-error" role="alert">{error}</p>}{notice && <p role="status" className="staff-notice">{notice}</p>}
       {!loading && loaded && visible.length === 0 && <p className="staff-help">Nenhum pedido nesta lista.</p>}
-      {visible.map(row => <article key={row.id} className="staff-reservation"><span className="staff-status">{labels[status(row)]}</span><h3>Mesa {row.table_id} · {row.guests} pessoas</h3>
+      {visible.length>0&&<nav aria-label="Páginas de reservas"><button disabled={currentPage===0} onClick={()=>{setPage(currentPage-1);setConfirmation(null);}}>Anterior</button><span role="status"> Página {currentPage+1} de {lastPage+1} · {visible.length} pedidos </span><button disabled={currentPage===lastPage} onClick={()=>{setPage(currentPage+1);setConfirmation(null);}}>Seguinte</button></nav>}
+      {pageRows.map(row => <article key={row.id} className="staff-reservation"><span className="staff-status">{labels[status(row)]}</span><h3>Mesa {row.table_id} · {row.guests} pessoas</h3>
         <p>{new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.starts_at))} · Moçambique</p>
         <p><strong>{row.guest_name}</strong> · <a href={`tel:${row.phone}`}>{row.phone}</a></p>{row.notes && <p>Observações: {row.notes}</p>}
         {status(row) === 'pending' && <p>Decidir até {new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.hold_until))}.</p>}
         {row.status === 'approved' && <p>WhatsApp: {!row.whatsapp_consent ? 'Sem autorização do cliente' : notifications[row.reservation_notifications?.status || 'queued']}</p>}
         <div className="staff-reservation-actions">
-          {status(row) === 'pending' && <><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'approved')}>{busy === row.id ? 'A guardar…' : 'Confirmar reserva'}</button><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'declined')}>Recusar</button></>}
-          {row.status === 'approved' && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'cancelled')}>Cancelar reserva</button>}
-          {row.status === 'approved' && row.whatsapp_consent && row.reservation_notifications?.status === 'queued' && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'notify')}>Enviar confirmação em fila</button>}
+          {status(row) === 'pending' && <><button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'approved')}>{busy === row.id ? 'A guardar…' : 'Confirmar reserva'}</button><button disabled={!!busy || !loaded} onClick={() => setConfirmation({id:row.id,action:'declined'})}>Recusar</button></>}
+          {row.status === 'approved' && Date.parse(row.ends_at)>tick && <button disabled={!!busy || !loaded} onClick={() => setConfirmation({id:row.id,action:'cancelled'})}>Cancelar reserva</button>}
+          {row.status === 'approved' && Date.parse(row.ends_at)>tick && row.whatsapp_consent && ['queued','failed'].includes(row.reservation_notifications?.status||'') && <button disabled={!!busy || !loaded} onClick={() => void decide(row.id, 'notify')}>{row.reservation_notifications?.status==='failed'?'Tentar enviar novamente':'Enviar confirmação em fila'}</button>}
         </div>
+        {confirmation?.id===row.id&&<div role="group" aria-label="Confirmar decisão"><p>{confirmation.action==='declined'?'Recusar este pedido?':'Cancelar esta reserva?'}</p><button disabled={!!busy||!loaded||(confirmation.action==='declined'?status(row)!=='pending':Date.parse(row.ends_at)<=tick)} onClick={()=>void decide(row.id,confirmation.action)}>Sim, confirmar</button><button disabled={!!busy} onClick={()=>setConfirmation(null)}>Manter reserva</button></div>}
+        {row.status==='approved'&&Date.parse(row.ends_at)<=tick&&<p>Reserva concluída.</p>}
       </article>)}
-      <p className="staff-help">Mostra até 300 pedidos, desde ontem. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Confirme o estado de mensagens incertas antes de qualquer reenvio.</p>
+      <p className="staff-help">300 pedidos por página, desde ontem. Os totais incluem todas as páginas. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Mensagens com resultado incerto não são reenviadas automaticamente.</p>
     </>}
   </section>;
 }
