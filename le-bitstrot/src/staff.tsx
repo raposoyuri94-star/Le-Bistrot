@@ -7,6 +7,7 @@ import './staff-dashboard.css';
 import StaffAnalytics from './StaffAnalytics';
 import StaffReservations from './StaffReservations';
 import StaffMenu from './StaffMenu';
+import { hasCurrentBooking, tableAvailability, type TableBooking } from './table-availability';
 
 type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
 type Table = { id: number; seats: number; status: Status; version: number };
@@ -18,6 +19,8 @@ function Staff() {
   const [authReady, setAuthReady] = useState(!db);
   const [demo, setDemo] = useState(false);
   const [tables, setTables] = useState<Table[]>([]);
+  const [bookings, setBookings] = useState<TableBooking[]>([]);
+  const [clock, setClock] = useState(Date.now());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -50,18 +53,22 @@ function Staff() {
       if (pending) return;
       pending = true;
       try {
-        const { data, error } = await client.from('restaurant_tables').select('*').order('id');
+        const now = Date.now();
+        const [{ data, error }, reservations] = await Promise.all([
+          client.from('restaurant_tables').select('*').order('id'),
+          client.from('reservations').select('table_id,status,starts_at,ends_at,hold_until').in('status', ['approved','pending']).lte('starts_at', new Date(now).toISOString()).gt('ends_at', new Date(now).toISOString())
+        ]);
         if (!active) return;
-        if (error || !data?.length) { setLoaded(false); setError('Sem acesso às mesas. Verifique a ligação e a autorização da conta.'); }
-        else { setTables(data as Table[]); setLoaded(true); setError(''); setUpdated(new Date().toLocaleTimeString('pt-MZ')); }
+        if (error || reservations.error || !data?.length) { setLoaded(false); setError('Não foi possível verificar as mesas e reservas. Verifique a ligação e a autorização da conta.'); }
+        else { setTables(data as Table[]); setBookings(reservations.data as TableBooking[]); setClock(now); setLoaded(true); setError(''); setUpdated(new Date().toLocaleTimeString('pt-MZ')); }
       } catch { if (active) { setLoaded(false); setError('Não foi possível atualizar as mesas.'); } }
       finally { pending = false; }
     };
     void refresh();
-    const channel = client.channel('staff-tables').on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { void refresh(); }).subscribe();
-    const timer = window.setInterval(() => { void refresh(); }, 10000);
+    const channel = client.channel('staff-tables').on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { void refresh(); }).on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => { void refresh(); }).subscribe();
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
     return () => { active = false; clearInterval(timer); void client.removeChannel(channel); };
-  }, [session, demo]);
+  }, [session, demo, view]);
   const change = async (table: Table, status: Status) => {
     setBusy(true); setError('');
     try {
@@ -80,6 +87,8 @@ function Staff() {
     setDemo(false); setTables([]); setLoaded(false); setSelected(null); setError(''); setView('reservations');
   };
   const active = demo || !!session;
+  const booked = (id: number) => !demo && hasCurrentBooking(id, bookings, clock);
+  const displayStatus = (row: Table) => tableAvailability(row.status, booked(row.id));
   const table = tables.find(row => row.id === selected);
   return <div className="staff-shell">
     <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
@@ -100,10 +109,10 @@ function Staff() {
       <section hidden={view !== 'tables'} aria-label="Disponibilidade das mesas">
       <div className="staff-title"><div><p>Gestão da sala</p><h1>As mesas, agora.</h1></div><p role="status">{demo ? 'Modo de demonstração' : !online ? 'Sem ligação · dados podem estar desatualizados' : loaded ? `Última atualização: ${updated}` : 'A verificar disponibilidade…'}</p></div>
       {error && <p role="alert" className="staff-error">{error}</p>}
-      <div className="staff-summary">{(Object.keys(labels) as Status[]).map(status => <div key={status}><strong>{loaded ? tables.filter(row => row.status === status).length : '—'}</strong><span>{labels[status]}</span></div>)}</div>
-      <p className="staff-help">Selecione uma mesa para atualizar o estado. “Reservada” é uma marcação manual para o serviço atual.</p>
-      <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${row.status}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${labels[row.status]}`}><span className="staff-status">{labels[row.status]}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
-      {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
+      <div className="staff-summary">{(Object.keys(labels) as Status[]).map(status => <div key={status}><strong>{loaded ? tables.filter(row => displayStatus(row) === status).length : '—'}</strong><span>{labels[status]}</span></div>)}</div>
+      <p className="staff-help">As mesas com uma reserva em curso aparecem reservadas até ao fim do horário marcado. Reservas futuras aparecem em Reservas. Os estados manuais Ocupada, Reservada e Indisponível mantêm-se até serem alterados pela equipa.</p>
+      <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${displayStatus(row)}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${loaded ? labels[displayStatus(row)] : 'A verificar'}`}><span className="staff-status">{loaded ? labels[displayStatus(row)] : 'A verificar'}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
+      {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {loaded ? labels[displayStatus(table)] : 'A verificar'}</p>{booked(table.id)&&<p>Existe uma reserva em curso. Alterar o estado manual não cancela a reserva; use Reservas para a gerir.</p>}<p>Estado manual: {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>

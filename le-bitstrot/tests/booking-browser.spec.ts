@@ -12,7 +12,7 @@ test('staff counters reset at submission age and scheduled end without deleting 
   ];
   await page.clock.install({time:now});
   await page.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:iso(0)}}}));
-  await page.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[]}));
+  await page.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[2,2,4,4,4,6,6].map((seats,i)=>({id:i+1,seats,status:i===3?'occupied':'available',version:0}))}));
   await page.route('**/rest/v1/reservations*',route=>route.fulfill({json:rows}));
   await page.goto('staff.html');
   await page.getByLabel('Email',{exact:true}).fill('staff@example.com');
@@ -20,7 +20,13 @@ test('staff counters reset at submission age and scheduled end without deleting 
   await page.getByRole('button',{name:'Entrar',exact:true}).click();
   const summary = page.getByLabel('Resumo dos pedidos em acompanhamento');
   for (const label of ['Confirmadas','Recusadas','Expiradas']) await expect(summary.locator('div').filter({hasText:label}).locator('strong')).toHaveText('1');
+  await page.getByRole('button',{name:'Mesas',exact:true}).click();
+  await expect(page.locator('.staff-table').filter({hasText:'Mesa 3'})).toHaveClass(/reserved/);
+  await expect(page.locator('.staff-table').filter({hasText:'Mesa 4'})).toHaveClass(/occupied/);
   await page.clock.fastForward(5000);
+  await expect(page.locator('.staff-table').filter({hasText:'Mesa 3'})).toHaveClass(/available/);
+  await expect(page.locator('.staff-table').filter({hasText:'Mesa 4'})).toHaveClass(/occupied/);
+  await page.getByRole('button',{name:'Reservas',exact:true}).click();
   for (const label of ['Confirmadas','Recusadas','Expiradas']) await expect(summary.locator('div').filter({hasText:label}).locator('strong')).toHaveText('0');
   await page.getByRole('button',{name:'Todos',exact:true}).click();
   await expect(page.locator('.staff-reservation')).toHaveCount(1);

@@ -28,7 +28,14 @@ does not synchronize. Demo mode is not offered when a backend is configured.
 The scheduled booking flow is described in [booking-system.md](./booking-system.md).
 It adds guest requests, table selection, overlap protection and staff approvals
 after a second migration and function deployment. The physical table board does
-not infer occupancy: staff must keep statuses current.
+not infer physical occupancy: staff must keep manual statuses current.
+The table cards and totals combine these statuses with reservations in progress.
+A confirmed booking or unexpired pending hold shows an otherwise available table
+as reserved only within its scheduled interval. Future bookings stay in Reservas.
+Ending, declining or cancelling a booking releases this automatic indication on
+the next refresh (within five seconds); manual reserved/occupied/unavailable
+statuses remain until staff change them. Failure to load reservations disables
+table edits and displays an unverified state instead of claiming availability.
 
 ## Connect Supabase
 
