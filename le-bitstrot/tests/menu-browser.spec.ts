@@ -27,7 +27,17 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await page.getByLabel('Email',{exact:true}).fill('staff@example.com');await page.getByLabel('Palavra-passe').fill('test-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();
   await page.getByRole('navigation',{name:'Gestão do restaurante'}).getByRole('button',{name:'Menu',exact:true}).click();
   const editor=page.getByRole('form',{name:'Editar Bife com batatas fritas'});
-  await editor.getByLabel('Nome do prato').fill('Bife especial');await editor.getByLabel('Preço (MZN)').fill('550.50');await editor.getByRole('button',{name:'Guardar alterações'}).click();
+  await editor.getByLabel('Nome do prato').fill('Bife especial');await editor.getByLabel('Preço (MZN)').fill('550.50');
+  const navigation=page.getByRole('navigation',{name:'Gestão do restaurante'});
+  for(const tab of ['Reservas','Mesas','Estatísticas']){
+    await navigation.getByRole('button',{name:tab,exact:true}).click();
+    await expect(editor).toBeHidden();
+    await navigation.getByRole('button',{name:'Menu',exact:true}).click();
+    await expect(editor.getByLabel('Nome do prato')).toHaveValue('Bife especial');
+    await expect(editor.getByLabel('Preço (MZN)')).toHaveValue('550.50');
+    expect(items[0]).toMatchObject({name:'Bife com batatas fritas',price:32});
+  }
+  await editor.getByRole('button',{name:'Guardar alterações'}).click();
   await expect(page.getByText('Prato guardado. O menu será atualizado no website.')).toBeVisible();
   const customer=await context.newPage();await customer.goto('./');
   await expect(customer.locator('.dish').filter({hasText:'Bife especial'})).toContainText(/550[,.]5/);
@@ -35,7 +45,13 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await page.getByRole('form',{name:'Editar Bife especial'}).getByRole('button',{name:'Guardar alterações'}).click();
   await expect.poll(()=>items[0].active).toBe(false);await customer.reload();await expect(customer.locator('.dish')).toHaveCount(0);
   await page.getByRole('button',{name:'Novo prato',exact:true}).click();const add=page.getByRole('form',{name:'Adicionar prato'});
-  await add.getByLabel('Nome do prato').fill('Salada da casa');await add.getByLabel('Preço (MZN)').fill('300');await add.getByRole('button',{name:'Adicionar prato',exact:true}).click();
+  await add.getByLabel('Nome do prato').fill('Salada da casa');await add.getByLabel('Preço (MZN)').fill('300');
+  await navigation.getByRole('button',{name:'Reservas',exact:true}).click();
+  await navigation.getByRole('button',{name:'Menu',exact:true}).click();
+  await expect(add.getByLabel('Nome do prato')).toHaveValue('Salada da casa');
+  await expect(add.getByLabel('Preço (MZN)')).toHaveValue('300');
+  expect(items).toHaveLength(1);
+  await add.getByRole('button',{name:'Adicionar prato',exact:true}).click();
   await expect(page.getByRole('form',{name:'Editar Salada da casa'})).toBeVisible();
   await customer.reload();await customer.getByRole('tab',{name:'Entradas',exact:true}).click();await expect(customer.locator('.dish')).toContainText('Salada da casa');
   const salad=page.getByRole('form',{name:'Editar Salada da casa'});

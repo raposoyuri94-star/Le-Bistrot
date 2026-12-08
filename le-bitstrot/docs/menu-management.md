@@ -3,6 +3,9 @@
 In the private dashboard open **Menu → Menu e preços**. Authorized staff can
 add a dish, edit its name, description, category and price in MZN, and hide or
 show it publicly. Save each item separately. Hiding preserves the record.
+Unsaved edits and new-dish drafts stay intact when switching dashboard tabs.
+They are published only when saved. Reloading the page, signing out or explicitly
+refreshing the menu still discards unsaved edits.
 Website images are unchanged and there are no upload controls or storage setup.
 
 Run `supabase/migrations/20261208033631_editable_website_content.sql` once in the

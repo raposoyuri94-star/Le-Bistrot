@@ -116,7 +116,7 @@ function Staff() {
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>
-      <div hidden={view !== 'menu'}><StaffMenu client={view === 'menu' ? db : null} demo={demo}/></div>
+      <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo}/></div>
     </main>}
   </div>;
 }
