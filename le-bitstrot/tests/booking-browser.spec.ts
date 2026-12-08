@@ -1,0 +1,102 @@
+import { test, expect } from '@playwright/test';
+
+test('customer choices refresh when the manager changes table availability', async ({ page }) => {
+  let tableStatus = 'available';
+  await page.route('**/functions/v1/booking', route => route.fulfill({ json: { tables: [2,2,4,4,4,6,6].map((seats,i) => ({ id:i+1, seats, available:i !== 3 || tableStatus === 'available' })) } }));
+  await page.goto('./');
+  await page.getByRole('button', { name:'Reservar mesa', exact:true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await page.clock.install();
+  await dialog.getByLabel('Data', { exact:true }).fill(new Date(Date.now()+3*86400000).toISOString().slice(0,10));
+  await dialog.getByLabel('Hora', { exact:true }).fill('19:00');
+  const choice = dialog.getByRole('button', { name:/Mesa 4/ });
+  await expect(choice).toBeEnabled(); await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+  tableStatus = 'occupied';
+  await page.clock.fastForward(5000);
+  await expect(choice).toBeDisabled();
+  await expect(choice).toHaveAttribute('aria-pressed','false');
+  await expect(dialog.getByRole('button', { name:'Rever pedido' })).toBeDisabled();
+  tableStatus = 'available';
+  await page.clock.fastForward(5000);
+  await expect(choice).toBeEnabled();
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+});
+
+for (const width of [320,390]) {
+test(`customer books from the mobile reservation form (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  let payload: Record<string, unknown> | null = null;
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({ contentType: 'application/javascript', body: 'window.turnstile={render:(el,options)=>{el.innerHTML=`<div style="width:${options.size==="compact"?150:300}px;height:65px;background:#e4eddf">Security verification</div>`;el.dataset.widgetSize=options.size;setTimeout(()=>options.callback("test-token"),0);return "test-widget"},remove:()=>{}};' }));
+  await page.route('**/functions/v1/booking', async route => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'availability') return route.fulfill({ json: { tables: [2,2,4,4,4,6,6].map((seats,i) => ({ id: i+1, seats, available: i !== 1 })) } });
+    payload = body;
+    return route.fulfill({ json: { id: body.id, status: 'pending', hold_until: new Date(Date.now()+1800000).toISOString() } });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Reservar mesa', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  const choices = dialog.getByRole('group', { name: 'Escolha a sua mesa (1–7)' });
+  await expect(choices.getByRole('button')).toHaveCount(7);
+  await expect(choices.getByRole('button', { name: /Mesa 1 / })).toBeDisabled();
+  await expect(choices.getByRole('button', { name: /Mesa 7 / })).toBeDisabled();
+  const date = new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+  await dialog.getByLabel('Data', { exact: true }).fill(date);
+  await dialog.getByLabel('Hora', { exact: true }).fill('19:00');
+  await expect(dialog.getByRole('button', { name: /Mesa 2/ })).toBeDisabled();
+  await dialog.getByRole('button', { name: /Mesa 3/ }).click();
+  await dialog.getByLabel('Nome', { exact: true }).fill('Cliente Teste');
+  await dialog.getByLabel('Telefone / WhatsApp').fill('+258841234567');
+  await page.locator('.modal').evaluate(element => { element.scrollTop = 0; });
+  await page.screenshot({ path: test.info().outputPath('customer-mobile.png') });
+  await dialog.getByRole('button', { name: 'Rever pedido' }).click();
+  await dialog.getByRole('checkbox').check();
+  const checkbox = await dialog.getByRole('checkbox').boundingBox();
+  expect(checkbox?.width).toBe(20);
+  await expect(dialog.locator('[data-widget-size]')).toHaveAttribute('data-widget-size',width < 360 ? 'compact' : 'flexible');
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('customer-mobile-review.png') });
+  await dialog.getByRole('button', { name: 'Enviar pedido de reserva' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Pedido recebido' })).toBeVisible();
+  await expect(dialog.getByText(/Ainda não é uma reserva confirmada/)).toBeVisible();
+  expect(payload).toMatchObject({ table: 3, guests: 2, consent: true, token: 'test-token' });
+  expect(page.url()).toContain('127.0.0.1:5174');
+});
+}
+
+for (const notification of ['accepted','not_configured']) {
+test(`manager confirms a pending reservation on the website (${notification})`, async ({ page }) => {
+  const now = Math.floor(Date.now()/1000);
+  const uid = '073295d2-5122-44a0-9e18-2bc07a8d0520';
+  const access = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({ sub: uid, exp: now+3600, role: 'authenticated' })).toString('base64url'), 'test'].join('.');
+  const row = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', table_id: 3, guest_name: 'Cliente Teste', phone: '+258841234567', guests: 2, notes: '', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+91800000).toISOString(), hold_until: new Date(Date.now()+1800000).toISOString(), status: 'pending', whatsapp_consent: true, reservation_notifications: null as { status: string } | null };
+  await page.route('**/auth/v1/**', route => route.fulfill({ json: { access_token: access, refresh_token: 'test-refresh', token_type: 'bearer', expires_in: 3600, expires_at: now+3600, user: { id: uid, email: 'staff@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } } }));
+  await page.route('**/rest/v1/restaurant_tables*', route => route.fulfill({ json: [2,2,4,4,4,6,6].map((seats,i) => ({ id:i+1, seats, status:'available', version:0 })) }));
+  await page.route('**/rest/v1/reservations*', route => route.fulfill({ json: [row] }));
+  await page.route('**/functions/v1/staff-analytics', route => route.fulfill({ status: 503, json: { error: 'Not configured' } }));
+  await page.route('**/functions/v1/staff-reservations', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ id: row.id, action: 'approved' });
+    row.status = 'approved'; row.reservation_notifications = { status: notification === 'accepted' ? 'accepted' : 'queued' };
+    await route.fulfill({ json: { ok: true, notification } });
+  });
+  await page.goto('staff.html');
+  await page.getByLabel('Email', { exact: true }).fill('staff@example.com');
+  await page.getByLabel('Palavra-passe').fill('test-password-only');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pedidos de reserva' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Painel de gestão' })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Gestão do restaurante' });
+  await expect(navigation.getByRole('button', { name:'Reservas', exact:true })).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeHidden();
+  await navigation.getByRole('button', { name:'Mesas', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeVisible();
+  await navigation.getByRole('button', { name:'Reservas', exact:true }).click();
+  await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
+  await expect(page.getByText(notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmada', exact: true }).click();
+  await expect(page.getByText(notification === 'accepted' ? 'WhatsApp: Aceite pelo WhatsApp (entrega não verificada)' : 'WhatsApp: Na fila')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('staff-approved.png'), fullPage: true });
+});
+}

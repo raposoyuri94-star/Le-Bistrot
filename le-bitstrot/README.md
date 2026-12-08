@@ -20,14 +20,25 @@ The site includes a full-bleed photographic hero, responsive navigation, menu co
 
 ## Reservations
 
-Customers enter their name, telephone number, requested date/time, party size and optional notes, then review the details. The WhatsApp button opens a prefilled conversation with the user-provided recipient, +1 385 560 5576. The customer sends the message in WhatsApp; the website does not send messages automatically or confirm a table. Requests require a reply from the restaurant. A copyable message is available if WhatsApp cannot open. No customer details are stored by the website.
+The separate staff dashboard is at `staff.html`. See
+[staff setup](docs/staff-system.md) for private login and shared table status,
+and [analytics setup](docs/analytics.md) for visitor tracking and GA4 reports in
+the staff dashboard. Neither backend is connected until the owner configures
+the relevant services.
 
-The recipient is configured in `src/reservation.ts`. Date validation uses Mozambique time (`Africa/Maputo`). Opening hours and live table availability are not configured, so times are requests subject to confirmation.
+Use the dashboard's **Menu** view to add/edit dishes, prices and visibility.
+The [documentation index](docs/README.md) links the setup guides and the
+[security review](docs/security-review.md). Public signup is disabled; staff
+accounts are provisioned by the owner and must have a staff membership.
+
+Customers select a date, time, party size and available table, then enter their contact details and submit a pending request on the website. Staff approve, decline or cancel requests privately. An approved request queues a WhatsApp confirmation when the guest has opted in. Sending requires configured Meta credentials and a message template. See [booking setup](docs/booking-system.md) for the required migration, Edge Functions, bot protection and test defaults.
+
+Date validation and booking display use Mozambique time (`Africa/Maputo`). Test settings use 90-minute visits, 30-minute approval holds and opening hours of 09:00–22:00; confirm these with the restaurant before real use. Physical occupancy is maintained manually by staff and is separate from scheduled reservations.
 
 Run the reservation validation tests with:
 
 ```sh
-node --test tests/reservation.test.mjs
+node --test tests/reservation.test.mjs tests/analytics.test.mjs tests/bookings-db.test.mjs tests/booking-edge.test.mjs
 ```
 
-Photography loads from Unsplash and fonts from Google Fonts; an internet connection is needed for these assets. Production build and TypeScript validation passed. Browser visual verification was unavailable in the build environment.
+Fonts load from Google Fonts. The booking review uses Cloudflare Turnstile after configuration. Production build, database/security tests and mocked mobile customer/desktop staff browser flows were verified. Live hosted function deployment and WhatsApp delivery still require owner configuration.

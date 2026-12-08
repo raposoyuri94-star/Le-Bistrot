@@ -5,6 +5,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
+        staff: 'staff.html',
         home: 'index.html',
         gallery: 'gallery.html',
         story: 'historia.html',

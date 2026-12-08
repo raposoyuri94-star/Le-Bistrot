@@ -1,0 +1,50 @@
+import {useEffect,useState} from 'react';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {courses,type MenuItem} from './menu';
+import './staff-menu.css';
+type Draft=Pick<MenuItem,'name'|'description'|'course'|'price'|'active'|'sort_order'>;
+const blank:Draft={name:'',description:'',course:'Entradas',price:0,active:true,sort_order:0};
+function MenuEditor({item,client,onSave,onCancel}:{item?:MenuItem;client:SupabaseClient;onSave:(item:MenuItem)=>void;onCancel?:()=>void}){
+  const [draft,setDraft]=useState<Draft>(item||blank),[price,setPrice]=useState(String(item?.price||0));
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const update=<K extends keyof Draft>(key:K,value:Draft[K])=>{setDraft(previous=>({...previous,[key]:value}));setMessage('');};
+  return <form className="content-menu-item" aria-label={item?`Editar ${item.name}`:'Adicionar prato'} onSubmit={async event=>{
+    event.preventDefault();const amount=Number(price);
+    if(!price.trim()||!Number.isFinite(amount)||amount<0||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>0.00001){setMessage('Indique um preço válido com até duas casas decimais.');return;}
+    setBusy(true);setMessage('');
+    const payload={name:draft.name.trim(),description:draft.description.trim(),course:draft.course,price:amount,active:draft.active,sort_order:draft.sort_order};
+    try{
+      const result=item
+        ?await client.from('menu_items').update({...payload,version:item.version+1}).eq('id',item.id).eq('version',item.version).select()
+        :await client.from('menu_items').insert(payload).select();
+      if(result.error||!result.data?.length)throw new Error();
+      const saved=result.data[0] as MenuItem;setDraft(saved);setPrice(String(saved.price));onSave(saved);setMessage('Prato guardado. O menu será atualizado no website.');
+    }catch{setMessage('Não foi possível guardar. Verifique a ligação e atualize o menu se outra pessoa editou este prato.');}finally{setBusy(false);}
+  }}><h3>{item?item.name:'Novo prato'}</h3><fieldset disabled={busy}>
+    <label>Nome do prato<input required minLength={2} maxLength={100} value={draft.name} onChange={event=>update('name',event.target.value)}/></label>
+    <div className="content-menu-row"><label>Categoria<select value={draft.course} onChange={event=>update('course',event.target.value as Draft['course'])}>{courses.map(course=><option key={course}>{course}</option>)}</select></label><label>Preço (MZN)<input type="number" min="0" max="1000000" step="0.01" inputMode="decimal" required value={price} onChange={event=>{setPrice(event.target.value);setMessage('');}}/></label></div>
+    <label>Descrição<textarea maxLength={500} rows={3} value={draft.description} onChange={event=>update('description',event.target.value)}/></label>
+    <label className="content-menu-visible"><input type="checkbox" checked={draft.active} onChange={event=>update('active',event.target.checked)}/>Visível no menu do website</label>
+    <div className="content-menu-actions"><button type="submit">{busy?'A guardar…':item?'Guardar alterações':'Adicionar prato'}</button>{onCancel&&<button type="button" onClick={onCancel}>Cancelar</button>}</div>
+  </fieldset><p role="status">{message}</p></form>;
+}
+export default function StaffMenu({client,demo}:{client:SupabaseClient|null;demo:boolean}){
+  const [items,setItems]=useState<MenuItem[]>([]),[adding,setAdding]=useState(false);
+  const [loading,setLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+  useEffect(()=>{
+    if(!client||demo)return;let active=true;setLoading(true);setError('');
+    void client.from('menu_items').select('*').order('course').order('sort_order').order('name').then(({data,error})=>{
+      if(!active)return;if(error){setError('Não foi possível carregar o menu. Verifique a ligação e a configuração da base de dados.');}else setItems(data as MenuItem[]);
+      setLoading(false);
+    });return()=>{active=false;};
+  },[client,demo,revision]);
+  return <section className="staff-content" aria-labelledby="content-title"><div className="staff-title"><div><h2 id="content-title">Menu e preços</h2><p>Adicione pratos, altere os detalhes e atualize os preços em meticais.</p></div><button disabled={!client||loading} onClick={()=>setRevision(value=>value+1)}>Atualizar menu</button></div>
+    {demo?<p className="staff-notice">A edição do menu requer uma conta autorizada e a base de dados ligada.</p>:<>
+      {loading&&<p role="status">A carregar menu…</p>}{error&&<p role="alert" className="staff-error">{error}</p>}
+      {!loading&&!error&&client&&<><p className="staff-help">Guarde cada prato para publicar. As alterações aparecem no website em até 15 segundos. Desmarque a opção de visibilidade para retirar um prato do menu sem apagar o registo.</p><button disabled={adding} onClick={()=>setAdding(true)}>Novo prato</button>
+        {adding&&<MenuEditor client={client} onCancel={()=>setAdding(false)} onSave={saved=>{setItems(previous=>[...previous,saved]);setAdding(false);}}/>}
+        <div className="content-menu-grid">{items.map(item=><MenuEditor key={`${item.id}-${revision}`} item={item} client={client} onSave={saved=>setItems(previous=>previous.map(row=>row.id===saved.id?saved:row))}/>)}</div>
+      </>}
+    </>}
+  </section>;
+}

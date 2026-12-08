@@ -52,3 +52,29 @@ test('development builds and missing IDs never load Google', () => {
   }
 });
 
+const edgeSource = readFileSync(new URL('../supabase/functions/staff-analytics/index.ts', import.meta.url), 'utf8').replace(/^import .*;\r?\n/, '');
+const edgeCode = ts.transpileModule(edgeSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+async function endpoint({ user = null, staff = null, auth = 'Bearer test' } = {}) {
+  let handler, calls = 0;
+  vm.runInNewContext(edgeCode, {
+    Deno: { env: { get: () => '' }, serve: callback => { handler = callback; } },
+    createClient: () => ({ auth: { getUser: async () => ({ data: { user }, error: null }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: staff }) }) }) }) }),
+    Response, Request, fetch: async () => { calls++; throw new Error('Must not reach Google'); },
+  });
+  const response = await handler(new Request('https://example.com/functions/staff-analytics', { method: 'POST', headers: auth ? { Authorization: auth } : {} }));
+  return { response, calls };
+}
+test('private report rejects missing and invalid sessions before contacting Google', async () => {
+  for (const args of [{ auth: '' }, { user: null }]) {
+    const { response, calls } = await endpoint(args);
+    assert.equal(response.status, 401); assert.equal(calls, 0);
+  }
+});
+test('signed-in non-staff cannot access reports', async () => {
+  const { response, calls } = await endpoint({ user: { id: 'non-staff' } });
+  assert.equal(response.status, 403); assert.equal(calls, 0);
+});
+test('approved staff get an honest disconnected state without analytics credentials', async () => {
+  const { response, calls } = await endpoint({ user: { id: 'staff' }, staff: { user_id: 'staff' } });
+  assert.equal(response.status, 503); assert.equal(calls, 0);
+});

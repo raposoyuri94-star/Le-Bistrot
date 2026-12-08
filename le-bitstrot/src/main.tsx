@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Instagram, Menu, X } from 'lucide-react';
 import './style.css';
+import './burger-menu.css';
 import ReservationForm from './ReservationForm';
 import LegalPage from './LegalPage';
 import AnalyticsConsent from './AnalyticsConsent';
 import { trackEvent } from './analytics';
+import { useMenu } from './menu';
 
 const baseUrl = import.meta.env.BASE_URL;
 const siteUrl = (path: string) => baseUrl + path.replace(/^\//, '');
@@ -32,9 +34,10 @@ const photos = [
 type Course = keyof typeof dishes;
 const formatPrice = (price: string) => new Intl.NumberFormat('pt-MZ', {
   style: 'currency', currency: 'MZN', currencyDisplay: 'code',
-  minimumFractionDigits: 0, maximumFractionDigits: 0,
+  minimumFractionDigits: 0, maximumFractionDigits: 2,
 }).format(Number(price));
 function App() {
+  const menu = useMenu();
   const [showIntro, setShowIntro] = useState(() => {
     try { return sessionStorage.getItem('le-bistrot-intro-seen') !== 'yes'; }
     catch { return true; }
@@ -61,6 +64,7 @@ function App() {
   const [selectedPhoto, setSelectedPhoto] = useState<number | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [course, setCourse] = useState<Course>('Pratos principais');
+  const visibleDishes = menu.items ? menu.items.filter(item => item.course === course).map(item => [item.name,item.description,String(item.price),item.id]) : menu.configured ? [] : dishes[course].map(([name,description,price]) => [name,description,price,name]);
   const [booking, setBooking] = useState(false);
   const openBooking = () => { trackEvent('reservation_open'); setBooking(true); };
   useEffect(() => {
@@ -109,7 +113,7 @@ function App() {
       <main className="hero-content"><h1>Le Bistrot</h1><p>Cozinha francesa, brunch e bebidas<br/>na nossa esplanada ao sol.</p><div className="hero-actions"><button className="button ivory" onClick={openBooking}>Reservar mesa</button><a className="menu-link" href="#menu">Ver menu</a></div></main>
     </section>
     <section className="welcome"><p className="small-label">A nossa casa</p><h2>Bem-vindo ao<br/>Le Bistrot.</h2><p className="intro">Bife com batatas fritas, brunch e um copo de vinho. Sente-se na nossa esplanada às riscas amarelas para uma refeição entre amigos.</p></section>
-    <section className="menu-section" id="menu"><div className="menu-image"><img src={siteUrl("/photos/steak-and-wine.png")} alt="Bife fatiado com molho de ervas, batatas fritas e um copo de vinho tinto no Le Bistrot" loading="lazy"/></div><div className="menu-content"><p className="small-label">Da nossa cozinha</p><h2>O nosso menu</h2><p>Clássicos franceses, pratos da estação e sobremesas.</p><div className="tabs" role="tablist" aria-label="Categorias do menu">{(Object.keys(dishes) as Course[]).map(c => <button key={c} role="tab" aria-selected={course === c} onClick={() => { setCourse(c); trackEvent('menu_category', c); }}>{c}</button>)}</div><div role="tabpanel" aria-label={course}>{dishes[course].map(([name, desc, price]) => <div className="dish" key={name}><div><h3>{name}</h3><p>{desc}</p></div><span className="dish-price">{formatPrice(price)}</span></div>)}</div><p className="menu-note">Valores ilustrativos em meticais (MZN), sujeitos a confirmação. Informe-nos sobre eventuais alergias alimentares.</p></div></section>
+    <section className="menu-section" id="menu"><div className="menu-image"><img src={siteUrl("/photos/steak-and-wine.png")} alt="Bife fatiado com molho de ervas, batatas fritas e um copo de vinho tinto no Le Bistrot" loading="lazy"/></div><div className="menu-content"><p className="small-label">Da nossa cozinha</p><h2>O nosso menu</h2><p>Clássicos franceses, pratos da estação e sobremesas.</p><div className="tabs" role="tablist" aria-label="Categorias do menu">{(Object.keys(dishes) as Course[]).map(c => <button key={c} role="tab" aria-selected={course === c} onClick={() => { setCourse(c); trackEvent('menu_category', c); }}>{c}</button>)}</div><div role="tabpanel" aria-label={course}>{menu.configured && !menu.items && <p className="menu-note" role="status">{menu.error ? 'O menu atualizado está temporariamente indisponível. Contacte o restaurante.' : 'A carregar o menu…'}</p>}{menu.items && visibleDishes.length === 0 && <p className="menu-note">Nenhum prato nesta categoria neste momento.</p>}{visibleDishes.map(([name, desc, price, id]) => <div className="dish" key={id}><div><h3>{name}</h3><p>{desc}</p></div><span className="dish-price">{formatPrice(price)}</span></div>)}</div><p className="menu-note">Valores ilustrativos em meticais (MZN), sujeitos a confirmação. Informe-nos sobre eventuais alergias alimentares.</p></div></section>
     <section className="moments-section" aria-labelledby="moments-title">
       <div className="moments-heading"><h2 id="moments-title">À sua maneira</h2><p>Uma mesa na esplanada, algo para comer e tempo para ficar.</p></div>
       <div className="moments-layout"><article><img src={siteUrl("/photos/brunch.png")} alt="Tostas de abacate com ovos e bebidas frescas" loading="lazy" width="1164" height="1351"/><h3>Brunch à mesa</h3><p>Ovos, tostas e croissants. Para quem prefere começar a refeição sem pressa.</p></article><article><img src={siteUrl("/photos/cocktails.png")} alt="Bebidas de fruta com hortelã junto aos bancos às riscas amarelas" loading="lazy" width="804" height="906"/><h3>Um copo na esplanada</h3><p>Entre as riscas amarelas e o verde das plantas, escolha uma bebida e ponha a conversa em dia.</p></article></div>
@@ -138,7 +142,7 @@ function App() {
       </div>
       <p className="footer-demo">Site de demonstração. Menu e reservas ilustrativos.</p>
     </footer>
-    {booking && <div className="modal-backdrop" onClick={close}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
+    {booking && <div className="modal-backdrop booking-backdrop" onClick={close}><section className="modal booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={e => e.stopPropagation()}><button autoFocus className="close" aria-label="Fechar formulário de reserva" onClick={close}><X/></button><ReservationForm/></section></div>}
     </div>
   </>;
 }

@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { type Session } from '@supabase/supabase-js';
+import { supabase as db } from './supabase';
+import './staff.css';
+import './staff-dashboard.css';
+import StaffAnalytics from './StaffAnalytics';
+import StaffReservations from './StaffReservations';
+import StaffMenu from './StaffMenu';
+
+type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
+type Table = { id: number; seats: number; status: Status; version: number };
+const labels: Record<Status, string> = { available: 'Disponível', reserved: 'Reservada', occupied: 'Ocupada', unavailable: 'Indisponível' };
+const seed = (): Table[] => [2, 2, 4, 4, 4, 6, 6].map((seats, i) => ({ id: i + 1, seats, status: 'available', version: 0 }));
+
+function Staff() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!db);
+  const [demo, setDemo] = useState(false);
+  const [tables, setTables] = useState<Table[]>([]);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [updated, setUpdated] = useState('');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'menu'>('reservations');
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+    void db.auth.getSession().then(({ data, error }) => {
+      if (active) { setSession(data.session); setAuthReady(true); if (error) setError('Não foi possível verificar a sessão.'); }
+    });
+    const { data } = db.auth.onAuthStateChange((_event, next) => { setSession(next); setAuthReady(true); });
+    return () => { active = false; data.subscription.unsubscribe(); };
+  }, []);
+  useEffect(() => {
+    const check = () => setOnline(navigator.onLine);
+    window.addEventListener('online', check); window.addEventListener('offline', check);
+    return () => { window.removeEventListener('online', check); window.removeEventListener('offline', check); };
+  }, []);
+  useEffect(() => {
+    if (demo || !session || !db) return;
+    const client = db;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const { data, error } = await client.from('restaurant_tables').select('*').order('id');
+        if (!active) return;
+        if (error || !data?.length) { setLoaded(false); setError('Sem acesso às mesas. Verifique a ligação e a autorização da conta.'); }
+        else { setTables(data as Table[]); setLoaded(true); setError(''); setUpdated(new Date().toLocaleTimeString('pt-MZ')); }
+      } catch { if (active) { setLoaded(false); setError('Não foi possível atualizar as mesas.'); } }
+      finally { pending = false; }
+    };
+    void refresh();
+    const channel = client.channel('staff-tables').on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { void refresh(); }).subscribe();
+    const timer = window.setInterval(() => { void refresh(); }, 10000);
+    return () => { active = false; clearInterval(timer); void client.removeChannel(channel); };
+  }, [session, demo]);
+  const change = async (table: Table, status: Status) => {
+    setBusy(true); setError('');
+    try {
+      if (demo) setTables(previous => previous.map(row => row.id === table.id ? { ...row, status, version: row.version + 1 } : row));
+      else if (db) {
+        const { data, error } = await db.from('restaurant_tables').update({ status, version: table.version + 1 }).eq('id', table.id).eq('version', table.version).select();
+        if (error || !data?.length) { setError('Não foi possível guardar. Outra pessoa pode ter alterado esta mesa. Aguarde a atualização e tente novamente.'); return; }
+        setTables(previous => previous.map(row => row.id === table.id ? data[0] as Table : row));
+      }
+      setSelected(null);
+    } catch { setError('Falha de ligação. Confirme o estado da mesa antes de tentar novamente.'); }
+    finally { setBusy(false); }
+  };
+  const leave = async () => {
+    if (db && !demo) { const { error } = await db.auth.signOut(); if (error) { setError('Não foi possível terminar a sessão. Tente novamente.'); return; } }
+    setDemo(false); setTables([]); setLoaded(false); setSelected(null); setError(''); setView('reservations');
+  };
+  const active = demo || !!session;
+  const table = tables.find(row => row.id === selected);
+  return <div className="staff-shell">
+    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
+    {!active ? <main className="staff-login"><p>Gestão da sala</p><h1>Bem-vindo à equipa.</h1><p>Consulte e atualize a disponibilidade das mesas.</p>
+      {db ? <form onSubmit={async event => {
+        if (!db) return;
+        event.preventDefault(); setBusy(true); setError('');
+        try { const { error } = await db.auth.signInWithPassword({ email, password }); if (error) setError('Não foi possível entrar. Verifique o email e a palavra-passe.'); else setPassword(''); }
+        catch { setError('Não foi possível ligar ao serviço.'); } finally { setBusy(false); }
+      }}><label>Email<input autoComplete="username" type="email" required value={email} onChange={event => setEmail(event.target.value)}/></label><label>Palavra-passe<input autoComplete="current-password" type="password" required value={password} onChange={event => setPassword(event.target.value)}/></label><button disabled={busy || !authReady}>{busy ? 'A entrar…' : 'Entrar'}</button><p>Acesso apenas para membros autorizados.</p></form>
+      : <div className="staff-notice">O acesso privado ainda não está configurado. Pode experimentar as sete mesas com dados de demonstração.</div>}
+      {error && <p role="alert" className="staff-error">{error}</p>}
+      {!db && <button onClick={() => { setDemo(true); setTables(seed()); setLoaded(true); }}>Experimentar demonstração</button>}
+    </main> : <main className="staff-board">
+      {demo && <aside className="staff-notice">Demonstração · 7 mesas de teste. As alterações são temporárias e não são partilhadas com outros dispositivos.</aside>}
+      <div className="staff-dashboard-intro"><p>Le Bistrot · Gestão do restaurante</p><h1>Painel de gestão</h1><p>Receba pedidos, confirme reservas e acompanhe as mesas.</p></div>
+      <nav className="staff-dashboard-nav" aria-label="Gestão do restaurante">{([['reservations','Reservas'],['tables','Mesas'],['analytics','Estatísticas'],['menu','Menu']] as const).map(([value,label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav>
+      <section hidden={view !== 'tables'} aria-label="Disponibilidade das mesas">
+      <div className="staff-title"><div><p>Gestão da sala</p><h1>As mesas, agora.</h1></div><p role="status">{demo ? 'Modo de demonstração' : !online ? 'Sem ligação · dados podem estar desatualizados' : loaded ? `Última atualização: ${updated}` : 'A verificar disponibilidade…'}</p></div>
+      {error && <p role="alert" className="staff-error">{error}</p>}
+      <div className="staff-summary">{(Object.keys(labels) as Status[]).map(status => <div key={status}><strong>{loaded ? tables.filter(row => row.status === status).length : '—'}</strong><span>{labels[status]}</span></div>)}</div>
+      <p className="staff-help">Selecione uma mesa para atualizar o estado. “Reservada” é uma marcação manual para o serviço atual.</p>
+      <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${row.status}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${labels[row.status]}`}><span className="staff-status">{labels[row.status]}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
+      {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
+      </section>
+      <div hidden={view !== 'reservations'}><StaffReservations client={db} demo={demo}/></div>
+      <div hidden={view !== 'analytics'}><StaffAnalytics client={view === 'analytics' ? db : null} demo={demo}/></div>
+      <div hidden={view !== 'menu'}><StaffMenu client={view === 'menu' ? db : null} demo={demo}/></div>
+    </main>}
+  </div>;
+}
+createRoot(document.getElementById('root')!).render(<Staff/>);

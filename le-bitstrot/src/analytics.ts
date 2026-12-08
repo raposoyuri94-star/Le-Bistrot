@@ -1,4 +1,4 @@
-type EventName = 'reservation_open' | 'reservation_start' | 'reservation_review' | 'reservation_whatsapp_handoff' | 'reservation_copy' | 'menu_category' | 'gallery_open' | 'instagram_click' | 'scroll_depth';
+type EventName = 'reservation_open' | 'reservation_start' | 'reservation_review' | 'reservation_submitted' | 'reservation_whatsapp_handoff' | 'reservation_copy' | 'menu_category' | 'gallery_open' | 'instagram_click' | 'scroll_depth';
 type Consent = 'granted' | 'denied';
 declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; } }
 const id = import.meta.env.VITE_GA4_MEASUREMENT_ID || '';
@@ -6,7 +6,7 @@ const preferenceKey = 'le-bistrot-analytics';
 let enabled = false;
 let initialized = false;
 let pageviewSent = false;
-const allowed = new Set<EventName>(['reservation_open', 'reservation_start', 'reservation_review', 'reservation_whatsapp_handoff', 'reservation_copy', 'menu_category', 'gallery_open', 'instagram_click', 'scroll_depth']);
+const allowed = new Set<EventName>(['reservation_open', 'reservation_start', 'reservation_review', 'reservation_submitted', 'reservation_whatsapp_handoff', 'reservation_copy', 'menu_category', 'gallery_open', 'instagram_click', 'scroll_depth']);
 export const analyticsConfigured = /^G-[A-Z0-9]+$/.test(id) && import.meta.env.PROD;
 export function getAnalyticsConsent(): Consent | null {
   try { const value = localStorage.getItem(preferenceKey); return value === 'granted' || value === 'denied' ? value : null; } catch { return null; }
