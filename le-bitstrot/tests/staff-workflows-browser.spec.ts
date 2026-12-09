@@ -9,7 +9,7 @@ async function setup(page:Page){
 async function login(page:Page){
   await page.goto('staff.html');await page.getByLabel('Email',{exact:true}).fill('staff@example.com');await page.getByLabel('Palavra-passe').fill('test-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();
 }
-test('creation retry preserves edits after a lost response',async({page})=>{
+for(const concurrent of [false,true])test(`creation retry ${concurrent?'protects another manager’s changes':'preserves edits after a lost response'}`,async({page})=>{
   await setup(page);let saved:any=null,first=true;
   await page.route('**/rest/v1/menu_items*',async route=>{
     const req=route.request();
@@ -18,15 +18,57 @@ test('creation retry preserves edits after a lost response',async({page})=>{
       saved={...req.postDataJSON(),version:0};
       if(first){first=false;return route.abort('failed');}
     }
-    if(req.method()==='PATCH')Object.assign(saved,req.postDataJSON());
+    if(req.method()==='PATCH'){
+      if(new URL(req.url()).searchParams.get('version')!==`eq.${saved.version}`)return route.fulfill({json:[]});
+      Object.assign(saved,req.postDataJSON());
+    }
     return route.fulfill({json:saved?[saved]:[]});
   });
   await login(page);await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:'Novo prato',exact:true}).click();
   const form=page.getByRole('form',{name:'Adicionar prato'});
   await form.getByLabel('Nome do prato').fill('Salada da casa');await form.getByLabel('Preço (MZN)').fill('300');await form.getByRole('button',{name:'Adicionar prato',exact:true}).click();
   await expect(form.getByRole('status')).toContainText('Não foi possível guardar');
+  if(concurrent){saved.price=400;saved.version=1;}
   await form.getByLabel('Preço (MZN)').fill('350');await form.getByRole('button',{name:'Adicionar prato',exact:true}).click();
+  if(concurrent){
+    await expect(form.getByRole('status')).toContainText('alterado por outra pessoa');
+    await expect(form.getByLabel('Preço (MZN)')).toHaveValue('350');expect(saved.price).toBe(400);expect(saved.version).toBe(1);return;
+  }
   await expect(page.getByRole('form',{name:'Editar Salada da casa'}).getByLabel('Preço (MZN)')).toHaveValue('350');expect(saved.price).toBe(350);
+});
+
+test('refresh and sign-out wait for an ongoing menu save',async({page})=>{
+  await setup(page);const row={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Salada da casa',description:'',course:'Entradas',price:300,active:true,sort_order:0,version:0};
+  let release:()=>void=()=>{},started=false;
+  const blocked=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/rest/v1/menu_items*',async route=>{
+    if(route.request().method()==='PATCH'){started=true;await blocked;Object.assign(row,route.request().postDataJSON());}
+    await route.fulfill({json:[row]});
+  });
+  await login(page);await page.getByRole('button',{name:'Menu',exact:true}).click();
+  const form=page.getByRole('form',{name:'Editar Salada da casa'});
+  await form.getByLabel('Preço (MZN)').fill('350');await form.getByRole('button',{name:'Guardar alterações',exact:true}).click();
+  await expect.poll(()=>started).toBe(true);
+  await expect(page.getByRole('button',{name:'Atualizar menu',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Terminar sessão',exact:true})).toBeDisabled();
+  await expect(form).toBeVisible();release();
+  await expect(form.getByRole('status')).toContainText('Prato guardado');
+  await expect(page.getByRole('button',{name:'Atualizar menu',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Terminar sessão',exact:true})).toBeEnabled();expect(row.price).toBe(350);
+});
+
+test('failed menu load recovers after signing back into the same account',async({page,context})=>{
+  await setup(page);let fail=true,loads=0;
+  await page.route('**/rest/v1/menu_items*',route=>{loads++;return route.fulfill(fail?{status:403,json:{message:'Session expired'}}:{json:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Salada da casa',description:'',course:'Entradas',price:300,active:true,sort_order:0,version:0}]});});
+  await login(page);await page.getByRole('button',{name:'Menu',exact:true}).click();
+  await expect(page.locator('.staff-content [role="alert"]')).toBeVisible();
+  const other=await context.newPage();await setup(other);await other.route('**/auth/v1/logout*',route=>route.fulfill({json:{}}));
+  await other.goto('staff.html');await other.getByRole('button',{name:'Terminar sessão',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Entrar',exact:true})).toBeVisible();
+  const before=loads;fail=false;
+  await page.getByLabel('Palavra-passe').fill('test-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByRole('form',{name:'Editar Salada da casa'})).toBeVisible();
+  expect(loads).toBeGreaterThan(before);await expect(page.locator('.staff-content [role="alert"]')).toHaveCount(0);await other.close();
 });
 test('older table refresh cannot overwrite a saved status',async({page})=>{
   await setup(page);let calls=0,release:()=>void=()=>{},oldHandled=false;

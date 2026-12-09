@@ -116,6 +116,8 @@ References: [Supabase Auth](https://supabase.com/docs/guides/auth),
 
 The staff interface is Portuguese-only, with compact navigation for reservations, tables, analytics, and menu editing. Reservation retention details are available under expandable help. Unchanged dishes have their save action disabled.
 
-Menu creation retries reuse the same ID. If a previous response was lost and the operator edits the draft, the retry saves the latest draft using a version-checked update. Table refreshes retain newer locally saved versions instead of briefly reverting the displayed state.
+Menu creation retries reuse the same ID. If a previous response was lost and the operator edits the draft, the retry saves the latest draft only when the recovered dish still matches the first creation attempt and version. A changed dish produces a conflict message and retains the local draft. Table refreshes retain newer locally saved versions instead of briefly reverting the displayed state.
 
 Browser regressions cover both failure paths, Portuguese labels, unsaved edits across tabs and session recovery, reservation confirmation, and mobile overflow. Requests are mocked; these checks do not exercise a live production database or WhatsApp delivery.
+
+Menu refresh and sign-out wait for pending menu writes, so discarding an editor cannot hide an ongoing publication. Returning to the same account retries a failed initial menu load without remounting successfully loaded editors or discarding drafts.

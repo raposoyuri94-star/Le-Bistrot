@@ -34,6 +34,7 @@ function Staff() {
   const [online, setOnline] = useState(navigator.onLine);
   const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'menu'>('reservations');
   const [menuDirty,setMenuDirty]=useState(false);
+  const [menuBusy,setMenuBusy]=useState(false);
   const [confirmLeave,setConfirmLeave]=useState(false);
   useEffect(()=>{
     if(!menuDirty)return;
@@ -94,6 +95,7 @@ function Staff() {
     finally { setBusy(false); }
   };
   const leave = async () => {
+    if(menuBusy)return;
     setConfirmLeave(false);
     try{
       if (db && !demo) { const { error } = await db.auth.signOut(); if (error) throw error; }
@@ -106,8 +108,8 @@ function Staff() {
   const displayStatus = (row: Table) => tableAvailability(row.status, booked(row.id));
   const table = tables.find(row => row.id === selected);
   return (<div className="staff-shell">
-    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
-    {active&&confirmLeave&&<div className="staff-notice" role="group" aria-label="Confirmar saída"><p>Existem alterações ao menu por guardar. Sair vai descartá-las.</p><button onClick={()=>void leave()}>Sair e descartar</button><button onClick={()=>setConfirmLeave(false)}>Continuar a editar</button></div>}
+    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button disabled={menuBusy} onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
+    {active&&confirmLeave&&<div className="staff-notice" role="group" aria-label="Confirmar saída"><p>Existem alterações ao menu por guardar. Sair vai descartá-las.</p><button disabled={menuBusy} onClick={()=>void leave()}>Sair e descartar</button><button onClick={()=>setConfirmLeave(false)}>Continuar a editar</button></div>}
     {logoutError&&<div role="alert" className="staff-error">{logoutError}<button onClick={()=>setLogoutError('')}>Fechar aviso de sessão</button></div>}
     {!active && <main className="staff-login"><p>Gestão da sala</p><h1>Bem-vindo à equipa.</h1><p>Consulte e atualize a disponibilidade das mesas.</p>
       {ownerId&&menuDirty&&<p role="status">A sessão terminou. Entre novamente com a mesma conta para continuar as alterações ao menu. Mantenha esta página aberta.</p>}
@@ -136,7 +138,7 @@ function Staff() {
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={active?db:null} demo={demo}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={active&&view === 'analytics' ? db : null} demo={demo}/></div>
-      <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo} onDirtyChange={setMenuDirty}/></div>
+      <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo} sessionActive={active} onDirtyChange={setMenuDirty} onBusyChange={setMenuBusy}/></div>
     </main>}
   </div>);
 }
