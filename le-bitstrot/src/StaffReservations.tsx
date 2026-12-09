@@ -5,7 +5,7 @@ import { reservationStatus, staysOnPanel, countsOnPanel } from './staff-reservat
 type Booking = { id: string; table_id: number; guest_name: string; phone: string; guests: number; notes: string; created_at: string; starts_at: string; ends_at: string; hold_until: string; status: string; whatsapp_consent: boolean; reservation_notifications: { status: string; updated_at: string } | null };
 const labels: Record<string, string> = { pending: 'Pendente', approved: 'Confirmada', declined: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada' };
 const notifications: Record<string, string> = { queued: 'Na fila', sending: 'Em processamento — confirme antes de reenviar', accepted: 'Aceite pelo WhatsApp (entrega não verificada)', failed: 'Falha no envio — contacte o cliente', unknown: 'Resultado incerto — confirme antes de reenviar' };
-export default function StaffReservations({ client, demo }: { client: SupabaseClient | null; demo: boolean }) {
+export default function StaffReservations({ client, demo, onBusyChange }: { client: SupabaseClient | null; demo: boolean; onBusyChange:(busy:boolean)=>void }) {
   const [rows, setRows] = useState<Booking[]>([]);
   const [filter, setFilter] = useState('pending');
   const [error, setError] = useState('');
@@ -17,6 +17,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
   const [refreshKey, setRefreshKey] = useState(0);
   const [page, setPage] = useState(0);
   const [confirmation, setConfirmation] = useState<{id:string; action:string}|null>(null);
+  useEffect(()=>{onBusyChange(!!busy);return()=>onBusyChange(false);},[busy,onBusyChange]);
   useEffect(() => {
     if (!client || demo) return;
     let active = true, pending = false;
@@ -48,7 +49,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
     if (!client) return;
     setBusy(id); setNotice(''); setConfirmation(null);
     try {
-      const { data, error } = await client.functions.invoke('staff-reservations', { body: { id, action } });
+      const { data, error } = await client.functions.invoke('staff-reservations', { body: { id, action },signal:AbortSignal.timeout(30000) });
       if (error) { let message = 'Não foi possível guardar. Atualize a lista antes de tentar novamente.'; try { message = (await error.context.json()).error || message; } catch { /* No response body. */ } throw new Error(message); }
       setNotice(data.notification === 'not_configured' ? 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.' : data.notification === 'no_consent' ? 'Reserva confirmada no site. O cliente não autorizou WhatsApp; contacte-o diretamente.' : data.notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : action === 'approved' ? 'Reserva confirmada no site. Verifique o estado da notificação abaixo.' : action === 'notify' ? 'Verifique o estado da notificação abaixo.' : 'Decisão guardada.');
     } catch (error) { setNotice((error as Error).message); }

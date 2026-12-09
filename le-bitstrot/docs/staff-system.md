@@ -120,4 +120,6 @@ Menu creation retries reuse the same ID. If a previous response was lost and the
 
 Browser regressions cover both failure paths, Portuguese labels, unsaved edits across tabs and session recovery, reservation confirmation, and mobile overflow. Requests are mocked; these checks do not exercise a live production database or WhatsApp delivery.
 
-Menu refresh and sign-out wait for pending menu writes, so discarding an editor cannot hide an ongoing publication. Returning to the same account retries a failed initial menu load without remounting successfully loaded editors or discarding drafts.
+Menu refresh waits for pending menu writes. Sign-out and the browser navigation warning cover pending menu, table, and reservation writes, so leaving an editor cannot silently hide an ongoing operation. Returning to the same account retries a failed initial menu load without remounting successfully loaded editors or discarding drafts.
+
+Menu creation and editing share a write-recovery routine. An uncertain write records its exact payload and expected version. On retry, the client reconciles that attempt before saving newer draft edits; a conflicting version retains the draft and requests review. Repeated lost responses follow the same checks. Menu and table save requests have 15-second deadlines; reservation decisions have a 30-second deadline. A timed-out write may still have reached the server, so retries reconcile state rather than treating timeout as proof of failure. Table refresh timestamps use Africa/Maputo regardless of device timezone.

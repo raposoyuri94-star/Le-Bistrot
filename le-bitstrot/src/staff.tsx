@@ -35,13 +35,15 @@ function Staff() {
   const [view, setView] = useState<'reservations' | 'tables' | 'analytics' | 'menu'>('reservations');
   const [menuDirty,setMenuDirty]=useState(false);
   const [menuBusy,setMenuBusy]=useState(false);
+  const [reservationBusy,setReservationBusy]=useState(false);
+  const writesPending=busy||menuBusy||reservationBusy;
   const [confirmLeave,setConfirmLeave]=useState(false);
   useEffect(()=>{
-    if(!menuDirty)return;
+    if(!menuDirty&&!writesPending)return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
-  },[menuDirty]);
+  },[menuDirty,writesPending]);
   useEffect(() => {
     if (!db) return;
     let active = true;
@@ -72,7 +74,7 @@ function Staff() {
         ]);
         if (!active) return;
         if (error || reservations.error || !data?.length) { setLoaded(false); setError('Não foi possível verificar as mesas e reservas. Verifique a ligação e a autorização da conta.'); }
-        else { setTables(previous=>(data as Table[]).map(row=>{const current=previous.find(item=>item.id===row.id);return current&&current.version>row.version?current:row;})); setBookings(reservations.data as TableBooking[]); setClock(now); setLoaded(true); setError(''); setUpdated(new Date().toLocaleTimeString('pt-MZ')); }
+        else { setTables(previous=>(data as Table[]).map(row=>{const current=previous.find(item=>item.id===row.id);return current&&current.version>row.version?current:row;})); setBookings(reservations.data as TableBooking[]); setClock(now); setLoaded(true); setError(''); setUpdated(new Date().toLocaleTimeString('pt-MZ',{timeZone:'Africa/Maputo'})); }
       } catch { if (active) { setLoaded(false); setError('Não foi possível atualizar as mesas.'); } }
       finally { pending = false; }
     };
@@ -86,7 +88,7 @@ function Staff() {
     try {
       if (demo) setTables(previous => previous.map(row => row.id === table.id ? { ...row, status, version: row.version + 1 } : row));
       else if (db) {
-        const { data, error } = await db.from('restaurant_tables').update({ status, version: table.version + 1 }).eq('id', table.id).eq('version', table.version).select();
+        const { data, error } = await db.from('restaurant_tables').update({ status, version: table.version + 1 }).eq('id', table.id).eq('version', table.version).select().abortSignal(AbortSignal.timeout(15000));
         if (error || !data?.length) { setSaveError('Não foi possível guardar. Outra pessoa pode ter alterado esta mesa. Aguarde a atualização e tente novamente.'); return; }
         setTables(previous => previous.map(row => row.id === table.id && row.version<=(data[0] as Table).version ? data[0] as Table : row));
       }
@@ -95,7 +97,7 @@ function Staff() {
     finally { setBusy(false); }
   };
   const leave = async () => {
-    if(menuBusy)return;
+    if(writesPending)return;
     setConfirmLeave(false);
     try{
       if (db && !demo) { const { error } = await db.auth.signOut(); if (error) throw error; }
@@ -108,8 +110,8 @@ function Staff() {
   const displayStatus = (row: Table) => tableAvailability(row.status, booked(row.id));
   const table = tables.find(row => row.id === selected);
   return (<div className="staff-shell">
-    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button disabled={menuBusy} onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
-    {active&&confirmLeave&&<div className="staff-notice" role="group" aria-label="Confirmar saída"><p>Existem alterações ao menu por guardar. Sair vai descartá-las.</p><button disabled={menuBusy} onClick={()=>void leave()}>Sair e descartar</button><button onClick={()=>setConfirmLeave(false)}>Continuar a editar</button></div>}
+    <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button disabled={writesPending} onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
+    {active&&confirmLeave&&<div className="staff-notice" role="group" aria-label="Confirmar saída"><p>Existem alterações ao menu por guardar. Sair vai descartá-las.</p><button disabled={writesPending} onClick={()=>void leave()}>Sair e descartar</button><button onClick={()=>setConfirmLeave(false)}>Continuar a editar</button></div>}
     {logoutError&&<div role="alert" className="staff-error">{logoutError}<button onClick={()=>setLogoutError('')}>Fechar aviso de sessão</button></div>}
     {!active && <main className="staff-login"><p>Gestão da sala</p><h1>Bem-vindo à equipa.</h1><p>Consulte e atualize a disponibilidade das mesas.</p>
       {ownerId&&menuDirty&&<p role="status">A sessão terminou. Entre novamente com a mesma conta para continuar as alterações ao menu. Mantenha esta página aberta.</p>}
@@ -136,7 +138,7 @@ function Staff() {
       <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${displayStatus(row)}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${loaded ? labels[displayStatus(row)] : 'A verificar'}`}><span className="staff-status">{loaded ? labels[displayStatus(row)] : 'A verificar'}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
       {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {loaded ? labels[displayStatus(table)] : 'A verificar'}</p>{booked(table.id)&&<p>Existe uma reserva em curso. Alterar o estado manual não cancela a reserva; use Reservas para a gerir.</p>}<p>Estado manual: {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
       </section>
-      <div hidden={view !== 'reservations'}><StaffReservations client={active?db:null} demo={demo}/></div>
+      <div hidden={view !== 'reservations'}><StaffReservations client={active?db:null} demo={demo} onBusyChange={setReservationBusy}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={active&&view === 'analytics' ? db : null} demo={demo}/></div>
       <div hidden={view !== 'menu'}><StaffMenu client={db} demo={demo} sessionActive={active} onDirtyChange={setMenuDirty} onBusyChange={setMenuBusy}/></div>
     </main>}

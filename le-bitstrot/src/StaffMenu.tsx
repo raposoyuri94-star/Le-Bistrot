@@ -1,15 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {courses,type MenuItem} from './menu';
+import {saveMenuItem,MenuConflict,type MenuWrite,type MenuDraft} from './menu-write';
 import './staff-menu.css';
-type Draft=Pick<MenuItem,'name'|'description'|'course'|'price'|'active'|'sort_order'>;
+type Draft=MenuDraft;
 const blank:Draft={name:'',description:'',course:'Entradas',price:0,active:true,sort_order:0};
 function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty,onBusy}:{item?:MenuItem;client:SupabaseClient;onSave:(item:MenuItem)=>void;onCancel?:()=>void;onRemove?:(id:string)=>void;onDirty:(id:string,dirty:boolean)=>void;onBusy:(id:string,busy:boolean)=>void}){
   const [draft,setDraft]=useState<Draft>(item||blank),[price,setPrice]=useState(String(item?.price||0));
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
   const [creationId]=useState(()=>crypto.randomUUID());
-  const creationAttempt=useRef<Draft|null>(null);
+  const writeAttempt=useRef<MenuWrite['current']>(null);
   useEffect(()=>{onBusy(item?.id||'new',busy);return()=>onBusy(item?.id||'new',false);},[busy,item?.id,onBusy]);
   const original=item||blank;
   const dirty=(Object.keys(blank) as (keyof Draft)[]).some(key=>draft[key]!==original[key])||price!==String(original.price);
@@ -30,24 +31,10 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty,onBusy}:{item?
     if(!price.trim()||!Number.isFinite(amount)||amount<0||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>0.00001){setMessage('Indique um preço válido com até duas casas decimais.');return;}
     setBusy(true);setMessage('');
     const payload={name:draft.name.trim(),description:draft.description.trim(),course:draft.course,price:amount,active:draft.active,sort_order:draft.sort_order};
-    if(!item&&!creationAttempt.current)creationAttempt.current=payload;
     try{
-      let result=item
-        ?await client.from('menu_items').update({...payload,version:item.version+1}).eq('id',item.id).eq('version',item.version).select()
-        :await client.from('menu_items').upsert({id:creationId,...payload},{onConflict:'id',ignoreDuplicates:true}).select();
-      if(!item&&!result.error&&!result.data?.length){
-        result=await client.from('menu_items').select('*').eq('id',creationId);
-        const recovered=result.data?.[0] as MenuItem|undefined;
-        if(!result.error&&recovered&&(recovered.version!==0||(Object.keys(payload) as (keyof Draft)[]).some(key=>creationAttempt.current?.[key]!==recovered[key]))){
-          setMessage('Este prato foi alterado por outra pessoa. As suas alterações continuam neste formulário. Copie-as antes de atualizar o menu.');return;
-        }
-        if(!result.error&&recovered&&(Object.keys(payload) as (keyof typeof payload)[]).some(key=>payload[key]!==recovered[key])){
-          result=await client.from('menu_items').update({...payload,version:recovered.version+1}).eq('id',creationId).eq('version',recovered.version).select();
-        }
-      }
-      if(result.error||!result.data?.length)throw new Error();
-      const saved=result.data[0] as MenuItem;setDraft(saved);setPrice(String(saved.price));onSave(saved);setMessage('Prato guardado. O menu será atualizado no website.');
-    }catch{setMessage('Não foi possível guardar. Verifique a ligação e atualize o menu se outra pessoa editou este prato.');}finally{setBusy(false);}
+      const saved=await saveMenuItem(client,item?.id||creationId,item,payload,writeAttempt);
+      setDraft(saved);setPrice(String(saved.price));onSave(saved);setMessage('Prato guardado. O menu será atualizado no website.');
+    }catch(error){setMessage(error instanceof MenuConflict?error.message:'Não foi possível guardar. Verifique a ligação e tente novamente.');}finally{setBusy(false);}
   }}><h3>{item?item.name:'Novo prato'}</h3><fieldset disabled={busy}>
     <label>Nome do prato<input required minLength={2} maxLength={100} value={draft.name} onChange={event=>update('name',event.target.value)}/></label>
     <div className="content-menu-row"><label>Categoria<select value={draft.course} onChange={event=>update('course',event.target.value as Draft['course'])}>{courses.map(course=><option key={course}>{course}</option>)}</select></label><label>Preço (MZN)<input type="number" min="0" max="1000000" step="0.01" inputMode="decimal" required value={price} onChange={event=>{setPrice(event.target.value);setMessage('');}}/></label></div>
