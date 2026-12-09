@@ -19,20 +19,19 @@ export default function StaffAnalytics({ client, demo }: { client: SupabaseClien
       if(id!==sequence.current||controller.signal.aborted)return;
       if (error || !data || data.error) throw new Error();
       setReport(data as Report);
-    } catch { if(id===sequence.current&&!controller.signal.aborted){setReport(null); setError('Relatório indisponível. Verifique a ligação do Google Analytics. Se ainda não estiver configurado, contacte o administrador.');} }
+    } catch { if(id===sequence.current&&!controller.signal.aborted){setError('Relatório indisponível. Verifique a ligação do Google Analytics. Se ainda não estiver configurado, contacte o administrador.');} }
     finally { if(id===sequence.current&&!controller.signal.aborted)setLoading(false); }
   },[client,demo]);
   useEffect(() => {
     void load();
-    const timer=client&&!demo?window.setInterval(()=>void load(),60000):null;
+    const timer=client&&!demo?window.setInterval(()=>void load(),180000):null;
     return()=>{if(timer!==null)clearInterval(timer);sequence.current++;pending.current?.abort();};
   }, [client,demo,load]);
   return (<section className="staff-analytics" aria-labelledby="analytics-title">
-    <div className="staff-title"><div><p>Website público</p><h2 id="analytics-title">Visitas e reservas</h2></div><button disabled={!client || demo || loading} onClick={() => void load()}>{loading ? 'A carregar…' : 'Atualizar relatório'}</button></div>
-    {loading&&<p role="status">A consultar visitas ao website…</p>}
+    <div className="staff-title"><div><p>Website público</p><h2 id="analytics-title">Visitas e reservas</h2></div><button disabled={!client || demo || loading} aria-busy={loading} onClick={() => void load()}>Atualizar relatório</button></div>
+    <p className="staff-analytics-status" role={error?'alert':'status'}>{loading?(report?'A atualizar os dados…':'A consultar visitas ao website…'):error?(report?'Não foi possível atualizar. A mostrar os últimos dados.':error):report?'Atualização automática a cada 3 minutos.':'\u00a0'}</p>
     <p>Atividade agregada dos visitantes que aceitaram a análise. A área da equipa está excluída. Os relatórios podem ter atraso de processamento.</p>
     {demo && <p className="staff-notice">Ligue o Google Analytics e o Supabase para consultar os resultados reais. Não são apresentados números de demonstração.</p>}
-    {error && <p role="alert" className="staff-error">{error}</p>}
     {report && <>
       <div className="staff-traffic-now"><div><strong>{report.realtimeUsers==null?'—':report.realtimeUsers}</strong><h3>Visitantes nos últimos 30 minutos</h3><p>{report.realtimeUsers==null?'Contagem recente indisponível. O relatório abaixo continua disponível.':'Pessoas ativas recentemente; não é uma contagem exata de pessoas online neste instante.'}</p></div><div><h3>Hoje</h3><dl><div><dt>Visitantes</dt><dd>{report.today?.users??'—'}</dd></div><div><dt>Sessões</dt><dd>{report.today?.sessions??'—'}</dd></div><div><dt>Páginas vistas</dt><dd>{report.today?.views??'—'}</dd></div></dl><p>Os dados de hoje podem chegar com atraso.</p></div></div>
       <h3>Últimos 7 dias completos</h3>

@@ -75,7 +75,7 @@ The demonstration does not invent traffic numbers. Real reports require:
 The staff Analytics tab now includes active visitors in the last 30 minutes,
 today's users/sessions/page views, the previous seven complete days, device and
 traffic-source sessions, popular pages and reservation activity. It refreshes
-once per minute while open. Realtime reporting is filtered to the web stream;
+every three minutes while open. Realtime reporting is filtered to the web stream;
 historical/today reports use the website hostname and path and exclude staff.html.
 An unavailable realtime report shows a dash rather than a fabricated zero.
 Older requests cannot overwrite a newer report when staff switch dashboard tabs.
