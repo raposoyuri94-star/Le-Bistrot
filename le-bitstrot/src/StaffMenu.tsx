@@ -23,7 +23,7 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuIt
     finally{setBusy(false);}
   };
   const update=<K extends keyof Draft>(key:K,value:Draft[K])=>{setDraft(previous=>({...previous,[key]:value}));setMessage('');};
-  return <form className="content-menu-item" aria-label={item?`Editar ${item.name}`:'Adicionar prato'} onSubmit={async event=>{
+  return (<form className="content-menu-item" aria-label={item?`Editar ${item.name}`:'Adicionar prato'} onSubmit={async event=>{
     event.preventDefault();const amount=Number(price);
     if(!price.trim()||!Number.isFinite(amount)||amount<0||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>0.00001){setMessage('Indique um preço válido com até duas casas decimais.');return;}
     setBusy(true);setMessage('');
@@ -32,7 +32,13 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuIt
       let result=item
         ?await client.from('menu_items').update({...payload,version:item.version+1}).eq('id',item.id).eq('version',item.version).select()
         :await client.from('menu_items').upsert({id:creationId,...payload},{onConflict:'id',ignoreDuplicates:true}).select();
-      if(!item&&!result.error&&!result.data?.length)result=await client.from('menu_items').select('*').eq('id',creationId);
+      if(!item&&!result.error&&!result.data?.length){
+        result=await client.from('menu_items').select('*').eq('id',creationId);
+        const recovered=result.data?.[0] as MenuItem|undefined;
+        if(!result.error&&recovered&&(Object.keys(payload) as (keyof typeof payload)[]).some(key=>payload[key]!==recovered[key])){
+          result=await client.from('menu_items').update({...payload,version:recovered.version+1}).eq('id',creationId).eq('version',recovered.version).select();
+        }
+      }
       if(result.error||!result.data?.length)throw new Error();
       const saved=result.data[0] as MenuItem;setDraft(saved);setPrice(String(saved.price));onSave(saved);setMessage('Prato guardado. O menu será atualizado no website.');
     }catch{setMessage('Não foi possível guardar. Verifique a ligação e atualize o menu se outra pessoa editou este prato.');}finally{setBusy(false);}
@@ -41,9 +47,9 @@ function MenuEditor({item,client,onSave,onCancel,onRemove,onDirty}:{item?:MenuIt
     <div className="content-menu-row"><label>Categoria<select value={draft.course} onChange={event=>update('course',event.target.value as Draft['course'])}>{courses.map(course=><option key={course}>{course}</option>)}</select></label><label>Preço (MZN)<input type="number" min="0" max="1000000" step="0.01" inputMode="decimal" required value={price} onChange={event=>{setPrice(event.target.value);setMessage('');}}/></label></div>
     <label>Descrição<textarea maxLength={500} rows={3} value={draft.description} onChange={event=>update('description',event.target.value)}/></label>
     <label className="content-menu-visible"><input type="checkbox" checked={draft.active} onChange={event=>update('active',event.target.checked)}/>Visível no menu do website</label>
-    <div className="content-menu-actions"><button type="submit" disabled={confirmRemoval}>{busy?'A guardar…':item?'Guardar alterações':'Adicionar prato'}</button>{onCancel&&<button type="button" onClick={onCancel}>Cancelar</button>}{item&&onRemove&&!confirmRemoval&&<button type="button" className="content-menu-remove" onClick={()=>{setConfirmRemoval(true);setMessage('');}}>Remover prato</button>}</div>
-    {confirmRemoval&&<div className="content-menu-confirm" role="group" aria-label="Confirmar remoção"><p>Remover definitivamente “{item?.name}”? Para ocultar temporariamente, desmarque a opção de visibilidade.</p><div className="content-menu-actions"><button type="button" className="content-menu-remove" onClick={()=>void remove()}>{busy?'A remover…':'Sim, remover'}</button><button type="button" onClick={()=>setConfirmRemoval(false)}>Cancelar</button></div></div>}
-  </fieldset><p role="status">{message}</p></form>;
+    <div className="content-menu-actions"><button type="submit" disabled={confirmRemoval||!!item&&!dirty}>{busy?'A guardar…':item?'Guardar alterações':'Adicionar prato'}</button>{onCancel&&<button type="button" onClick={onCancel}>Cancelar</button>}{item&&onRemove&&!confirmRemoval&&<button type="button" className="content-menu-remove" onClick={()=>{setConfirmRemoval(true);setMessage('');}}>Remover prato</button>}</div>
+    {confirmRemoval&&<div className="content-menu-confirm" role="group" aria-label="Confirmar remoção"><p>Remover definitivamente “<span>{item?.name}</span>”? Para ocultar temporariamente, desmarque a opção de visibilidade.</p><div className="content-menu-actions"><button type="button" className="content-menu-remove" onClick={()=>void remove()}>{busy?'A remover…':'Sim, remover'}</button><button type="button" onClick={()=>setConfirmRemoval(false)}>Cancelar</button></div></div>}
+  </fieldset><p role="status">{message}</p></form>);
 }
 export default function StaffMenu({client,demo,onDirtyChange}:{client:SupabaseClient|null;demo:boolean;onDirtyChange:(dirty:boolean)=>void}){
   const [items,setItems]=useState<MenuItem[]>([]),[adding,setAdding]=useState(false);
@@ -62,17 +68,17 @@ export default function StaffMenu({client,demo,onDirtyChange}:{client:SupabaseCl
       setLoading(false);
     });return()=>{active=false;};
   },[client,demo,revision]);
-  return <section className="staff-content" aria-labelledby="content-title"><div className="staff-title"><div><h2 id="content-title">Menu e preços</h2><p>Adicione pratos, altere os detalhes e atualize os preços em meticais.</p></div><button disabled={!client||loading} onClick={()=>dirty?setConfirmRefresh(true):refresh()}>Atualizar menu</button></div>
+  return (<section className="staff-content" aria-labelledby="content-title"><div className="staff-title"><div><h2 id="content-title">Menu e preços</h2><p>Adicione pratos, altere os detalhes e atualize os preços em meticais.</p></div><button disabled={!client||loading} onClick={()=>dirty?setConfirmRefresh(true):refresh()}>Atualizar menu</button></div>
     {dirty&&<p role="status">Existem alterações por guardar.</p>}
     {confirmRefresh&&<div className="staff-notice" role="group" aria-label="Descartar alterações"><p>Atualizar o menu vai descartar as alterações por guardar.</p><button onClick={refresh}>Descartar e atualizar</button><button onClick={()=>setConfirmRefresh(false)}>Continuar a editar</button></div>}
     {demo?<p className="staff-notice">A edição do menu requer uma conta autorizada e a base de dados ligada.</p>:<>
       {loading&&<p role="status">A carregar menu…</p>}{error&&<p role="alert" className="staff-error">{error}</p>}
-      {!loading&&!error&&client&&<><p className="staff-help">Guarde cada prato para publicar. As alterações aparecem no website em até 15 segundos. Desmarque a opção de visibilidade para retirar um prato do menu sem apagar o registo.</p><button disabled={adding} onClick={()=>setAdding(true)}>Novo prato</button>
+      {!loading&&!error&&client&&<><p className="staff-help">Guarde cada prato para publicar no site. Para o ocultar, desmarque a visibilidade.</p><button disabled={adding} onClick={()=>setAdding(true)}>Novo prato</button>
         {adding&&<MenuEditor client={client} onDirty={trackDirty} onCancel={()=>setAdding(false)} onSave={saved=>{setItems(previous=>[...previous,saved]);setAdding(false);}}/>}
         <p role="status">{notice}</p>
         {!items.length&&<p>Ainda não existem pratos. Use “Novo prato” para adicionar.</p>}
         <div className="content-menu-grid">{items.map(item=><MenuEditor key={`${item.id}-${revision}`} item={item} client={client} onDirty={trackDirty} onRemove={id=>{setItems(previous=>previous.filter(row=>row.id!==id));setNotice('Prato removido do menu.');}} onSave={saved=>{setNotice('');setItems(previous=>previous.map(row=>row.id===saved.id?saved:row));}}/>)}</div>
       </>}
     </>}
-  </section>;
+  </section>);
 }

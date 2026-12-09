@@ -1,1 +1,24 @@
 .staff-dashboard-intro{padding-top:36px}.staff-dashboard-intro h1{font:clamp(44px,6vw,68px) 'Italiana',serif;margin:12px 0 16px}.staff-dashboard-intro p{font-size:14px;line-height:1.8}.staff-dashboard-nav{display:flex;gap:8px;margin-top:30px;border-bottom:1px solid #344a3a40;padding-bottom:14px}.staff-dashboard-nav button{background:transparent;color:#344a3a;border-color:transparent;min-width:110px}.staff-dashboard-nav button[aria-pressed=true]{background:#344a3a;color:#fff}.staff-board>.staff-dashboard-nav~div>.staff-reservations,.staff-board>.staff-dashboard-nav~div>.staff-analytics{margin-top:28px;border-top:0;padding-top:0}.staff-reservation .staff-status{display:inline-block}.staff-reservation-filter{margin-bottom:24px}.staff-dashboard-nav~section .staff-title h1{font-size:42px}@media(max-width:480px){.staff-dashboard-nav{gap:0}.staff-dashboard-nav button{min-width:0;flex:1;padding:12px}.staff-reservation-actions button{flex:1}.staff-reservation{padding:18px}}
+.staff-dashboard-nav{flex-wrap:wrap}@media(max-width:480px){.staff-dashboard-nav button{flex:1 1 50%}}
+
+/* A compact work area: clear actions, quiet chrome, and readable help. */
+.staff-header{background:#fff;border-top:5px solid #ebbc55;padding-block:16px}
+.staff-dashboard-intro{padding-top:12px}
+.staff-dashboard-intro h1{font:500 clamp(26px,4vw,36px) 'DM Sans',sans-serif;margin:8px 0}
+.staff-dashboard-intro p{margin:0;color:#58665c}
+.staff-dashboard-nav{margin-top:24px;padding-bottom:12px;gap:8px}
+.staff-dashboard-nav button{border:1px solid #344a3a40;flex:1;max-width:220px}
+.staff-title{margin-top:24px}
+.staff-title h2,.staff-board .staff-content h2,.staff-board .staff-reservations h2,.staff-board .staff-analytics h2{font:500 26px 'DM Sans',sans-serif;margin:8px 0}
+.staff-title>p{margin:0}
+.staff-help{max-width:72ch;margin:16px 0;color:#58665c}
+.staff-summary{margin:20px 0}
+.staff-summary>div{padding:16px 12px}
+.staff-grid{gap:14px}
+.staff-table{min-height:166px;gap:10px}
+.staff-table strong{font:500 25px 'DM Sans',sans-serif}
+.staff-guidance{margin-top:24px;max-width:72ch;font-size:14px;line-height:1.7}
+.staff-guidance summary{cursor:pointer;padding:12px 0;text-decoration:underline;text-underline-offset:4px}
+.staff-guidance summary:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b78825;outline-offset:3px}
+.staff-reservation-actions,.staff-reservation-filter{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:480px){.staff-header{gap:10px}.staff-header>span{display:none}.staff-header button{padding:10px 12px}.staff-board{padding-inline:16px}.staff-dashboard-nav button{flex:1 1 calc(50% - 8px);max-width:none}.staff-title{gap:12px}.staff-table{min-height:154px}.staff-summary strong{font-size:26px}}

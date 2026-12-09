@@ -89,6 +89,7 @@ test('staff counters reset at submission age and scheduled end without deleting 
     {...base,id:'confirmed',status:'approved',starts_at:iso(-5399000),ends_at:iso(1000)}
   ];
   await page.clock.install({time:now});
+  await page.clock.pauseAt(now);
   await page.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:iso(0)}}}));
   await page.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[2,2,4,4,4,6,6].map((seats,i)=>({id:i+1,seats,status:i===3?'occupied':'available',version:0}))}));
   await page.route('**/rest/v1/reservations*',route=>route.fulfill({json:rows}));
@@ -197,12 +198,12 @@ test(`manager confirms a pending reservation on the website (${notification})`, 
   await page.getByLabel('Palavra-passe').fill('test-password-only');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pedidos de reserva' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Painel de gestão' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gestão do restaurante' })).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Gestão do restaurante' });
   await expect(navigation.getByRole('button', { name:'Reservas', exact:true })).toHaveAttribute('aria-pressed','true');
-  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeHidden();
+  await expect(page.getByRole('heading', { name:'Mesas', exact:true })).toBeHidden();
   await navigation.getByRole('button', { name:'Mesas', exact:true }).click();
-  await expect(page.getByRole('heading', { name:'As mesas, agora.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name:'Mesas', exact:true })).toBeVisible();
   await navigation.getByRole('button', { name:'Reservas', exact:true }).click();
   await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
   await expect(page.getByText(notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.')).toBeVisible();

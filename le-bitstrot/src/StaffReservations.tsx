@@ -60,8 +60,8 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
   const lastPage = Math.max(0, Math.ceil(visible.length/300)-1);
   const currentPage = Math.min(page,lastPage);
   const pageRows = visible.slice(currentPage*300,(currentPage+1)*300);
-  return <section className="staff-reservations" aria-labelledby="reservations-title"><h2 id="reservations-title">Pedidos de reserva</h2>
-    <p className="staff-help">Os pedidos dos clientes chegam como pendentes. Use “Confirmar reserva” para confirmar no site ou “Recusar” para libertar a mesa. O envio de WhatsApp é acompanhado separadamente.</p>
+  return (<section className="staff-reservations" aria-labelledby="reservations-title"><h2 id="reservations-title">Pedidos de reserva</h2>
+    <p className="staff-help">Confirme ou recuse os novos pedidos. A confirmação por WhatsApp aparece em cada reserva.</p>
     {demo ? <p className="staff-notice">Os pedidos reais aparecem depois de ligar a base de dados e publicar as funções de reservas.</p> : <>
       <div className="staff-summary" aria-label="Resumo dos pedidos em acompanhamento">{(['pending','approved','declined','expired'] as const).map(value => <div key={value}><strong>{loaded ? rows.filter(row => status(row) === value && countsOnPanel(row, tick)).length : '—'}</strong><span>{value === 'pending' ? 'Pendentes' : value === 'approved' ? 'Confirmadas' : value === 'declined' ? 'Recusadas' : 'Expiradas'}</span></div>)}</div>
       <div className="staff-reservation-filter">{['pending','approved','all'].map(value => <button key={value} aria-pressed={filter === value} onClick={() => {setFilter(value);setPage(0);setConfirmation(null);}}>{value === 'all' ? 'Todos' : labels[value]}</button>)}<button onClick={() => setRefreshKey(value => value + 1)}>Atualizar</button></div>
@@ -70,7 +70,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
       {visible.length>0&&<nav aria-label="Páginas de reservas"><button disabled={currentPage===0} onClick={()=>{setPage(currentPage-1);setConfirmation(null);}}>Anterior</button><span role="status"> Página {currentPage+1} de {lastPage+1} · {visible.length} pedidos </span><button disabled={currentPage===lastPage} onClick={()=>{setPage(currentPage+1);setConfirmation(null);}}>Seguinte</button></nav>}
       {pageRows.map(row => <article key={row.id} className="staff-reservation"><span className="staff-status">{labels[status(row)]}</span><h3>Mesa {row.table_id} · {row.guests} pessoas</h3>
         <p>{new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.starts_at))} · Moçambique</p>
-        <p><strong>{row.guest_name}</strong> · <a href={`tel:${row.phone}`}>{row.phone}</a></p>{row.notes && <p>Observações: {row.notes}</p>}
+        <p><strong>{row.guest_name}</strong> · <a href={`tel:${row.phone}`}>{row.phone}</a></p>{row.notes && <p>Observações: <span>{row.notes}</span></p>}
         {status(row) === 'pending' && <p>Decidir até {new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(row.hold_until))}.</p>}
         {row.status === 'approved' && <p>WhatsApp: {!row.whatsapp_consent ? 'Sem autorização do cliente' : notifications[notificationStatus(row)]}</p>}
         <div className="staff-reservation-actions">
@@ -81,7 +81,7 @@ export default function StaffReservations({ client, demo }: { client: SupabaseCl
         {confirmation?.id===row.id&&<div role="group" aria-label="Confirmar decisão"><p>{confirmation.action==='declined'?'Recusar este pedido?':'Cancelar esta reserva?'}</p><button disabled={!!busy||!loaded||(confirmation.action==='declined'?status(row)!=='pending':Date.parse(row.ends_at)<=tick)} onClick={()=>void decide(row.id,confirmation.action)}>Sim, confirmar</button><button disabled={!!busy} onClick={()=>setConfirmation(null)}>Manter reserva</button></div>}
         {row.status==='approved'&&Date.parse(row.ends_at)<=tick&&<p>Reserva concluída.</p>}
       </article>)}
-      <p className="staff-help">300 pedidos por página, desde ontem. Os totais incluem todas as páginas. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Mensagens com resultado incerto não são reenviadas automaticamente.</p>
+      <details className="staff-guidance"><summary>Como funciona a lista de reservas?</summary><p>300 pedidos por página, desde ontem. Os totais incluem todas as páginas. Recusadas e expiradas saem do painel 24 horas após o envio do cliente. Confirmadas deixam de contar no fim da reserva e continuam em Todos durante este período de consulta. Os registos são conservados na base de dados. Recusas e cancelamentos não enviam mensagens automáticas; contacte o cliente. Mensagens com resultado incerto não são reenviadas automaticamente.</p></details>
     </>}
-  </section>;
+  </section>);
 }

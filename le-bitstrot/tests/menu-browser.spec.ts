@@ -6,9 +6,11 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:now+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
   const items=[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Bife com batatas fritas',description:'Bife e batatas',course:'Pratos principais',price:32,active:true,sort_order:0,version:0}];
   let loseCreationResponse=true;
+  let failLogout=true;
   await context.route('**/auth/v1/**',route=>route.fulfill({json:{access_token:access,refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:uid,email:'staff@example.com',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()}}}));
   await context.route('**/rest/v1/restaurant_tables*',route=>route.fulfill({json:[]}));
   await context.route('**/rest/v1/reservations*',route=>route.fulfill({json:[]}));
+  await context.route('**/auth/v1/logout*',route=>failLogout?route.fulfill({status:400,json:{message:'Logout unavailable'}}):route.fulfill({json:{}}));
   await context.route('**/rest/v1/menu_items*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(request.method()==='PATCH'){
@@ -41,6 +43,22 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await page.getByRole('button',{name:'Terminar sessão',exact:true}).click();
   await page.getByRole('button',{name:'Continuar a editar',exact:true}).click();
   await expect(editor.getByLabel('Preço (MZN)')).toHaveValue('550.50');
+  await page.getByRole('button',{name:'Terminar sessão',exact:true}).click();
+  await page.getByRole('button',{name:'Sair e descartar',exact:true}).click();
+  const logoutError=page.getByRole('alert').filter({hasText:'Não foi possível terminar a sessão'});
+  await expect(logoutError).toBeVisible();
+  await expect(editor.getByLabel('Nome do prato')).toHaveValue('Bife especial');
+  await page.getByRole('button',{name:'Fechar aviso de sessão',exact:true}).click();
+  failLogout=false;
+  const other=await context.newPage();await other.goto('staff.html');
+  await other.getByRole('button',{name:'Terminar sessão',exact:true}).click();
+  await expect(page.getByText('A sessão terminou.',{exact:false})).toBeVisible();
+  await expect(editor).toBeHidden();
+  await page.getByLabel('Email',{exact:true}).fill('staff@example.com');await page.getByLabel('Palavra-passe').fill('test-password-only');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(editor.getByLabel('Nome do prato')).toHaveValue('Bife especial');
+  await expect(editor.getByLabel('Preço (MZN)')).toHaveValue('550.50');await other.close();
+  await expect(page.locator('html')).toHaveAttribute('lang','pt-MZ');
   let warned=false;
   page.once('dialog',async dialog=>{warned=dialog.type()==='beforeunload';await dialog.dismiss();});
   await page.reload({timeout:1500}).catch(()=>{});
@@ -99,5 +117,7 @@ test('manager edits dishes/prices and public menu reflects saved and hidden item
   await page.getByRole('button',{name:'Atualizar menu',exact:true}).click();
   await page.getByRole('button',{name:'Descartar e atualizar',exact:true}).click();
   await expect(retained.getByLabel('Nome do prato')).toHaveValue('Bife especial');
+  await page.reload();await expect(page.getByRole('heading',{name:'Gestão do restaurante',exact:true})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang','pt-MZ');
   await page.screenshot({path:test.info().outputPath('manager-menu.png'),fullPage:true});
 });

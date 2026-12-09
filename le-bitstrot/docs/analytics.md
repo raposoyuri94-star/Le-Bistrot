@@ -55,6 +55,7 @@ The demonstration does not invent traffic numbers. Real reports require:
 
    - `GA4_SERVICE_ACCOUNT_JSON`: the complete service-account JSON, server only.
    - `GA4_PROPERTY_ID`: numeric property ID, not the `G-` Measurement ID.
+   - `GA4_STREAM_ID`: numeric web-stream ID for the recent visitor report.
    - `GA4_HOSTNAME`: `raposoyuri94-star.github.io` (or the deployed custom domain).
    - `GA4_PATH_PREFIX`: `/Le-Bistrot/`.
    - `SITE_ORIGIN`: `https://raposoyuri94-star.github.io` (origin without path).
@@ -70,6 +71,19 @@ The demonstration does not invent traffic numbers. Real reports require:
    engagement rate, behavioral events, reviewed-enquiry session rate and top pages.
    Reports are processed analytics, not a live occupancy view. GA processing,
    thresholds, consent and ad blockers affect completeness.
+
+The staff Analytics tab now includes active visitors in the last 30 minutes,
+today's users/sessions/page views, the previous seven complete days, device and
+traffic-source sessions, popular pages and reservation activity. It refreshes
+once per minute while open. Realtime reporting is filtered to the web stream;
+historical/today reports use the website hostname and path and exclude staff.html.
+An unavailable realtime report shows a dash rather than a fabricated zero.
+Older requests cannot overwrite a newer report when staff switch dashboard tabs.
+
+Configured property: `567922498`; stream: `16499856564`. The service account
+`le-bistrot-analytics@le-bistrot-517021.iam.gserviceaccount.com` needs Viewer access
+on that exact property. A Google HTTP 403 means access has not yet been granted,
+even if a service-account key is already stored in Supabase.
 
 Never put the Google service-account JSON, a Supabase service-role key, or a
 Google API access token in any `VITE_` variable. Build success cannot verify a

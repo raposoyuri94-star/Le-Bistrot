@@ -6,6 +6,17 @@ by database authorization, not by keeping the URL secret.
 
 ## Current scope
 
+Use the header **English / Português** button to switch the staff interface.
+The preference is remembered in the browser. Form values, dish names and customer
+notes are preserved; categories keep their database values while their labels
+are translated. Dates use the selected language and Mozambique's timezone.
+
+If a session ends unexpectedly, the dashboard is hidden but menu drafts stay
+in memory in this tab. Sign in with the same account to recover them. Signing
+in with another account resets the dashboard; deliberate sign-out discards drafts
+after confirmation. Closing/reloading the tab still requires saving first.
+Sign-out errors are shown globally and are not cleared by table refreshes.
+
 After signing in, the manager dashboard opens **Reservas** first. It lists
 pending guest requests, with **Confirmar reserva** and **Recusar** actions.
 Confirmed requests appear under **Confirmada** and can be cancelled before their
@@ -100,3 +111,11 @@ they cannot be verified by the local demo.
 
 References: [Supabase Auth](https://supabase.com/docs/guides/auth),
 [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+## Management usability and regressions
+
+The staff interface is Portuguese-only, with compact navigation for reservations, tables, analytics, and menu editing. Reservation retention details are available under expandable help. Unchanged dishes have their save action disabled.
+
+Menu creation retries reuse the same ID. If a previous response was lost and the operator edits the draft, the retry saves the latest draft using a version-checked update. Table refreshes retain newer locally saved versions instead of briefly reverting the displayed state.
+
+Browser regressions cover both failure paths, Portuguese labels, unsaved edits across tabs and session recovery, reservation confirmation, and mobile overflow. Requests are mocked; these checks do not exercise a live production database or WhatsApp delivery.
