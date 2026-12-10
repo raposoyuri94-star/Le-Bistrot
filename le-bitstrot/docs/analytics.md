@@ -2,8 +2,7 @@
 
 Public pages send analytics only in production builds with a valid
 `VITE_GA4_MEASUREMENT_ID` and after the visitor accepts analysis. No Google tag
-is requested before acceptance. First-time visitors see a modal explaining optional analytics collection, with links to privacy and terms and equally available accept/decline actions. Both choices are remembered in browser storage. Escape declines analytics. Preferences can be changed with the fixed
-“Preferências de análise” button. Declining prevents tracking; withdrawing
+is requested before acceptance. Every public-page load opens a consent modal automatically, including after an earlier accept/decline choice. It links to privacy and terms and offers equally available accept/decline actions. There is no preferences button. Earlier choices never initialize tracking on a new page load. Escape declines analytics. Declining prevents tracking; withdrawing
 disables collection and clears accessible GA cookies. Development visits are
 excluded. The staff entry point does not import public tracking.
 
@@ -96,4 +95,4 @@ References: [Google tag configuration](https://developers.google.com/analytics/d
 [GA4 reports](https://developers.google.com/analytics/devguides/reporting/data/v1/basics),
 [Supabase function authentication](https://supabase.com/docs/guides/functions/auth).
 
-Consent modal browser checks use a production build with a configured measurement ID: run `npx playwright test --config tests/consent.playwright.config.ts`. The tests intercept Google tag requests and check no tag loads before acceptance, remembered refusal/acceptance, withdrawal, native modal focus, and mobile layout.
+Consent modal browser checks use a production build with a configured measurement ID: run `npx playwright test --config tests/consent.playwright.config.ts`. The tests intercept Google tag requests and check no tag loads before acceptance, repeat prompts after refusal/acceptance, Escape refusal, native modal focus, and mobile layout.
