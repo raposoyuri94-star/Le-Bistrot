@@ -7,7 +7,7 @@ import './staff-dashboard.css';
 import StaffAnalytics from './StaffAnalytics';
 import StaffReservations from './StaffReservations';
 import StaffMenu from './StaffMenu';
-import { hasCurrentBooking, tableAvailability, type TableBooking } from './table-availability';
+import { hasCurrentBooking, serviceDayEnd, tableAvailability, todaysBookings, type TableBooking } from './table-availability';
 
 type Status = 'available' | 'reserved' | 'occupied' | 'unavailable';
 type Table = { id: number; seats: number; status: Status; version: number };
@@ -70,7 +70,7 @@ function Staff() {
         const now = Date.now();
         const [{ data, error }, reservations] = await Promise.all([
           client.from('restaurant_tables').select('*').order('id'),
-          client.from('reservations').select('table_id,status,starts_at,ends_at,hold_until').in('status', ['approved','pending']).lte('starts_at', new Date(now).toISOString()).gt('ends_at', new Date(now).toISOString())
+          client.from('reservations').select('table_id,status,starts_at,ends_at,hold_until').in('status', ['approved','pending']).lt('starts_at', new Date(serviceDayEnd(now)).toISOString()).gt('ends_at', new Date(now).toISOString())
         ]);
         if (!active) return;
         if (error || reservations.error || !data?.length) { setLoaded(false); setError('Não foi possível verificar as mesas e reservas. Verifique a ligação e a autorização da conta.'); }
@@ -108,6 +108,7 @@ function Staff() {
   const active = demo || !!session;
   const booked = (id: number) => !demo && hasCurrentBooking(id, bookings, clock);
   const displayStatus = (row: Table) => tableAvailability(row.status, booked(row.id));
+  const bookingTimes = (id: number) => demo ? '' : todaysBookings(id, bookings, clock).map(row => new Date(row.starts_at).toLocaleTimeString('pt-MZ', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' })).join(', ');
   const table = tables.find(row => row.id === selected);
   return (<div className="staff-shell">
     <header className="staff-header"><a href={import.meta.env.BASE_URL}>Le Bistrot</a><span>Área da equipa</span>{active && <button disabled={writesPending} onClick={() => menuDirty?setConfirmLeave(true):void leave()}>{demo ? 'Sair da demonstração' : 'Terminar sessão'}</button>}</header>
@@ -134,9 +135,9 @@ function Staff() {
       {error && <p role="alert" className="staff-error">{error}</p>}
       <div className="staff-summary">{(Object.keys(labels) as Status[]).map(status => <div key={status}><strong>{loaded ? tables.filter(row => displayStatus(row) === status).length : '—'}</strong><span>{labels[status]}</span></div>)}</div>
       {saveError&&<div role="alert" className="staff-error">{saveError}<button onClick={()=>setSaveError('')}>Fechar aviso</button></div>}
-      <p className="staff-help">Escolha uma mesa para alterar o estado. As reservas em curso aparecem automaticamente.</p>
-      <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${displayStatus(row)}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${loaded ? labels[displayStatus(row)] : 'A verificar'}`}><span className="staff-status">{loaded ? labels[displayStatus(row)] : 'A verificar'}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span><span className="staff-edit">Atualizar estado</span></button>)}</div>
-      {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {loaded ? labels[displayStatus(table)] : 'A verificar'}</p>{booked(table.id)&&<p>Existe uma reserva em curso. Alterar o estado manual não cancela a reserva; use Reservas para a gerir.</p>}<p>Estado manual: {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
+      <p className="staff-help">Escolha uma mesa para alterar o estado. As reservas de hoje marcam a mesa como reservada automaticamente.</p>
+      <div className="staff-grid">{tables.map(row => <button key={row.id} className={`staff-table ${displayStatus(row)}`} disabled={busy || (!demo && (!online || !loaded))} onClick={() => setSelected(row.id)} aria-label={`Mesa ${row.id}, ${row.seats} lugares, ${loaded ? labels[displayStatus(row)] : 'A verificar'}`}><span className="staff-status">{loaded ? labels[displayStatus(row)] : 'A verificar'}</span><strong>Mesa {row.id}</strong><span>{row.seats} lugares</span>{loaded&&bookingTimes(row.id)&&<span>Reserva às {bookingTimes(row.id)}</span>}<span className="staff-edit">Atualizar estado</span></button>)}</div>
+      {table && <section className="staff-editor" aria-labelledby="table-title"><h2 id="table-title">Mesa {table.id}</h2><p>{table.seats} lugares · {loaded ? labels[displayStatus(table)] : 'A verificar'}</p>{booked(table.id)&&<p>Reserva hoje às {bookingTimes(table.id)}. Alterar o estado manual não cancela a reserva; use Reservas para a gerir.</p>}<p>Estado manual: {labels[table.status]}</p><div>{(Object.keys(labels) as Status[]).map(status => <button key={status} disabled={busy || status === table.status || (!demo && (!loaded || !online))} onClick={() => void change(table, status)}>{labels[status]}</button>)}<button disabled={busy} onClick={() => setSelected(null)}>Cancelar</button></div></section>}
       </section>
       <div hidden={view !== 'reservations'}><StaffReservations client={active?db:null} demo={demo} onBusyChange={setReservationBusy}/></div>
       <div hidden={view !== 'analytics'}><StaffAnalytics client={active&&view === 'analytics' ? db : null} demo={demo}/></div>

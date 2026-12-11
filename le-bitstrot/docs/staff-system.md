@@ -58,7 +58,10 @@ after a second migration and function deployment. The physical table board does
 not infer physical occupancy: staff must keep manual statuses current.
 The table cards and totals combine these statuses with reservations in progress.
 A confirmed booking or unexpired pending hold shows an otherwise available table
-as reserved only within its scheduled interval. Future bookings stay in Reservas.
+as reserved as soon as the request is made, when the visit is scheduled for today
+(Africa/Maputo), until the visit ends. The card shows the booking time. Bookings
+for later days stay in Reservas until their day starts. This is display-only: the
+manual status is not changed, so customers can still book the table at other times.
 Ending, declining or cancelling a booking releases this automatic indication on
 the next refresh (within five seconds); manual reserved/occupied/unavailable
 statuses remain until staff change them. Failure to load reservations disables
