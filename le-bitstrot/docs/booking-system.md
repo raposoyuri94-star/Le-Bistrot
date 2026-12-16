@@ -1,7 +1,7 @@
 # Website bookings and staff approval
 
 Implemented on `feature/reservation-system`; pushing this branch does not deploy
-the public website. No real WhatsApp message has been sent during development.
+the public website. No real SMS message has been sent during development.
 
 ## Activate on the Supabase project
 
@@ -73,36 +73,20 @@ tests do not establish that these hosted setup steps have happened.
 - Staff lists up to 200 bookings starting from yesterday, ordered by start time;
   this first interface is not a full booking archive or a floor-plan editor.
 
-## WhatsApp after approval
+## SMS after approval
 
-Configure Meta WhatsApp Cloud API secrets in Supabase:
+1. Create a Messaging Service in Twilio Console. Add a sender eligible for
+   Mozambique, check geographic permissions and review per-segment fees.
+2. Apply migrations through 20261216000000_sms_confirmations.sql and release
+   booking, staff-reservations and the frontend together. Reload old forms.
+3. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_MESSAGING_SERVICE_SID
+   in Supabase Edge Function Secrets only. This enables paid SMS on approval.
+4. Test with your own consenting number and check Twilio Messaging Logs for
+   delivery. Repeat without opting in and verify no message is created.
 
-- `WHATSAPP_ACCESS_TOKEN`
-- `WHATSAPP_PHONE_NUMBER_ID`
-- `WHATSAPP_GRAPH_VERSION` (a supported version from your Meta app)
-- `WHATSAPP_TEMPLATE_NAME`
-- `WHATSAPP_TEMPLATE_LANGUAGE` (the exact approved template locale)
-
-Use an approved utility template with four positional body variables in this
-order: date, time, table number, party size. Suggested Portuguese wording:
-
-> A sua reserva no Le Bistrot está confirmada! Data: {{1}}, às {{2}}.
-> Mesa {{3}} · {{4}} pessoas. Até breve!
-
-No text is sent while pending. Approval queues one confirmation atomically only
-if the guest opted in, then the staff function attempts sending. Missing provider
-credentials leave the queue untouched and explicitly tell staff to contact the
-customer. Staff may use “Enviar confirmação em fila” after configuration. No
-automatic timer/worker has been deployed to drain the queue.
-
-An atomic claim prevents duplicate simultaneous sends and blocks cancellation
-while the send is in progress. A provider success is shown as “accepted”, never
-as proof of delivery. Delivery/read webhooks are not implemented. Ambiguous
-timeouts, crashed sends and rejected messages require staff investigation;
-automatic retries are deliberately disabled because the provider may already
-have accepted the message. Refusals/cancellations do not send WhatsApp messages
-in this version; staff must contact the customer. Cancelling an approved booking
-does not retract an already accepted confirmation.
+Only SMS consent counts. Missing configuration leaves messages queued for
+manual sending. Approval remains valid if delivery fails. Check uncertain
+results before contacting the guest. Declines and cancellations send no SMS.
 
 ## Verification
 
@@ -134,4 +118,4 @@ included in this version.
 
 References: [Supabase Edge secrets](https://supabase.com/docs/guides/functions/secrets),
 [Turnstile validation](https://developers.cloudflare.com/turnstile/get-started/),
-[WhatsApp template requests](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
+[Twilio Messages](https://www.twilio.com/docs/messaging/api/message-resource).

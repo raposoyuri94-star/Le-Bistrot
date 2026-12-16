@@ -24,24 +24,35 @@ Deno.serve(async (request: Request) => {
       if (error || !data?.length) return reply({ error: 'O pedido mudou, expirou ou a mesa está indisponível. Atualize a lista.' }, 409);
     }
     if (action === 'declined' || action === 'cancelled') return reply({ ok: true });
-    const { data: current, error: currentError } = await client.from('reservations').select('whatsapp_consent,ends_at').eq('id', id).eq('status', 'approved').maybeSingle();
+    const { data: current, error: currentError } = await client.from('reservations').select('sms_consent,ends_at').eq('id', id).eq('status', 'approved').maybeSingle();
     if(currentError||!current||Date.parse(current.ends_at)<=Date.now())return reply({error:'Reserva concluída ou indisponível. Atualize a lista.'},409);
-    if (!current.whatsapp_consent) return reply({ ok: true, notification: 'no_consent' });
-    const accessToken = Deno.env.get('WHATSAPP_ACCESS_TOKEN'), phoneId = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID');
-    const template = Deno.env.get('WHATSAPP_TEMPLATE_NAME'), language = Deno.env.get('WHATSAPP_TEMPLATE_LANGUAGE');
-    const version = Deno.env.get('WHATSAPP_GRAPH_VERSION');
-    if (!accessToken || !phoneId || !template || !language || !/^v\d+\.\d+$/.test(version || '')) return reply({ ok: true, notification: 'not_configured' });
-    const { data: reservation, error: claimError } = await admin.rpc('claim_reservation_notification', { p_id: id });
+    if (!current.sms_consent) return reply({ ok: true, notification: 'no_consent' });
+    const account = Deno.env.get('TWILIO_ACCOUNT_SID');
+    const auth = Deno.env.get('TWILIO_AUTH_TOKEN');
+    const service = Deno.env.get('TWILIO_MESSAGING_SERVICE_SID');
+    if (!account || !/^AC[0-9a-f]{32}$/i.test(account) || !auth || !service || !/^MG[0-9a-f]{32}$/i.test(service)) {
+      return reply({ ok: true, notification: 'not_configured' });
+    }
+    const { data: reservation, error: claimError } = await admin.rpc('claim_sms_notification', { p_id: id });
     if (claimError) return reply({ ok: true, notification: 'unavailable' });
     if (!reservation) return reply({ ok: true, notification: 'already_processed' });
     let status = 'unknown', messageId: string | null = null;
     try {
-      const date = new Intl.DateTimeFormat('pt-MZ', { dateStyle: 'long', timeZone: 'Africa/Maputo' }).format(new Date(reservation.starts_at));
-      const time = new Intl.DateTimeFormat('pt-MZ', { timeStyle: 'short', timeZone: 'Africa/Maputo' }).format(new Date(reservation.starts_at));
-      const response = await fetch(`https://graph.facebook.com/${version}/${phoneId}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', to: reservation.phone.replace(/\D/g, ''), type: 'template', template: { name: template, language: { code: language }, components: [{ type: 'body', parameters: [date,time,String(reservation.table_id),String(reservation.guests)].map(text => ({ type: 'text', text })) }] } }), signal: AbortSignal.timeout(15000) });
+      const start = new Date(reservation.starts_at);
+      const timeZone = 'Africa/Maputo';
+      const date = start.toLocaleDateString('en-GB', { timeZone });
+      const time = start.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' });
+      const body = `Le Bistrot: reserva confirmada para ${date}, ${time}. Mesa ${reservation.table_id}. Pessoas: ${reservation.guests}.`;
+      const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Messages.json`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: { Authorization: 'Basic ' + btoa(account + ':' + auth) },
+        body: new URLSearchParams({ To: reservation.phone, MessagingServiceSid: service, Body: body }),
+      });
       const result = await response.json();
-      if (response.ok && result.messages?.[0]?.id) { status = 'accepted'; messageId = result.messages[0].id; }
+      if (response.ok && result.sid) {
+        messageId = result.sid;
+        status = ['failed', 'undelivered', 'canceled'].includes(result.status) ? 'failed' : 'accepted';
+      }
       else status = !response.ok && response.status < 500 && response.status !== 408 ? 'failed' : 'unknown';
     } catch { /* An ambiguous timeout must not cause an automatic duplicate message. */ }
     const { error: saveError } = await admin.from('reservation_notifications').update({ status, provider_message_id: messageId, updated_at: new Date().toISOString() }).eq('reservation_id', id).eq('status', 'sending');

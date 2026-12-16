@@ -19,7 +19,7 @@ Deno.serve(async (request: Request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.id || '')
       || !Number.isInteger(body.table) || typeof body.name !== 'string' || body.name.trim().length < 2 || body.name.length > 100
       || typeof body.phone !== 'string' || !/^\+[1-9]\d{6,14}$/.test(body.phone)
-      || typeof body.notes !== 'string' || body.notes.length > 500 || typeof body.consent !== 'boolean') return reply({ error: 'Verifique os dados. Inclua + e o indicativo do país no telefone.' }, 400);
+      || typeof body.notes !== 'string' || body.notes.length > 500 || typeof body.smsConsent !== 'boolean') return reply({ error: 'Verifique os dados. Inclua + e o indicativo do país no telefone.' }, 400);
     const secret = Deno.env.get('TURNSTILE_SECRET_KEY')?.trim();
     if (!secret) return reply({ error: 'A verificação de segurança ainda não está configurada.' }, 503);
     if (typeof body.token !== 'string' || body.token.length > 2048 || !body.token) return reply({ error: 'Conclua a verificação de segurança.' }, 400);
@@ -36,7 +36,7 @@ Deno.serve(async (request: Request) => {
       return reply({ error: 'Não foi possível verificar o pedido. Tente novamente dentro de instantes.' }, 503);
     }
     if (!challenge.success || challenge.action !== 'booking' || challenge.hostname !== new URL(request.headers.get('Origin')!).hostname) return reply({ error: 'A verificação expirou. Tente novamente.' }, 400);
-    const { data, error } = await admin.rpc('submit_reservation', { p_id: body.id, p_table: body.table, p_name: body.name, p_phone: body.phone, p_guests: body.guests, p_notes: body.notes, p_start: start.toISOString(), p_consent: body.consent });
+    const { data, error } = await admin.rpc('submit_sms_reservation', { p_id: body.id, p_table: body.table, p_name: body.name, p_phone: body.phone, p_guests: body.guests, p_notes: body.notes, p_start: start.toISOString(), p_sms_consent: body.smsConsent });
     if (error) return reply({ error: error.code === '23P01' ? 'Esta mesa deixou de estar disponível. Escolha outra mesa.' : 'Não foi possível guardar. Verifique os dados e tente novamente.' }, error.code === '23P01' ? 409 : 400);
     return reply(data);
   } catch (error) {

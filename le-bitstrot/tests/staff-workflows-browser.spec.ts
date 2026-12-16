@@ -55,13 +55,13 @@ test('sign-out waits for a table update',async({page})=>{
 
 test('sign-out waits for a reservation decision',async({page})=>{
   await setup(page);const now=Date.now();
-  const row={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',table_id:1,guest_name:'Cliente Teste',phone:'+258841234567',guests:2,notes:'',created_at:new Date(now).toISOString(),starts_at:new Date(now+86400000).toISOString(),ends_at:new Date(now+91800000).toISOString(),hold_until:new Date(now+1800000).toISOString(),status:'pending',whatsapp_consent:false,reservation_notifications:null};
+  const row={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',table_id:1,guest_name:'Cliente Teste',phone:'+258841234567',guests:2,notes:'',created_at:new Date(now).toISOString(),starts_at:new Date(now+86400000).toISOString(),ends_at:new Date(now+91800000).toISOString(),hold_until:new Date(now+1800000).toISOString(),status:'pending',sms_consent:false,reservation_notifications:null};
   await page.route('**/rest/v1/reservations*',route=>route.fulfill({json:[row]}));
   let release:()=>void=()=>{},started=false;const blocked=new Promise<void>(resolve=>{release=resolve;});
   await page.route('**/functions/v1/staff-reservations',async route=>{started=true;await blocked;row.status='approved';await route.fulfill({json:{ok:true,notification:'no_consent'}});});
   await login(page);await page.getByRole('button',{name:'Confirmar reserva',exact:true}).click();await expect.poll(()=>started).toBe(true);
   const logout=page.getByRole('button',{name:'Terminar sessão',exact:true});await expect(logout).toBeDisabled();release();
-  await expect(page.getByText('Reserva confirmada no site. O cliente não autorizou WhatsApp; contacte-o diretamente.')).toBeVisible();await expect(logout).toBeEnabled();
+  await expect(page.getByText('Reserva confirmada no site. O cliente não autorizou SMS; contacte-o diretamente.')).toBeVisible();await expect(logout).toBeEnabled();
 });
 
 test('table update timestamp uses Mozambique time on a remote device',async({page})=>{

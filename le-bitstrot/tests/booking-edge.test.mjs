@@ -15,7 +15,7 @@ async function invoke(file, body, options = {}) {
     console: { warn() {} },
     createClient: () => ({
       auth: { getUser: async () => ({ data: { user: options.user || null }, error: null }) },
-      rpc: async (name) => { if (name === 'submit_reservation') writes++; return { data: name === 'booking_availability' ? [{ id: 1, seats: 2, available: true }] : { id: body.id, status: 'pending', hold_until: new Date(Date.now()+1800000).toISOString() }, error: null }; },
+      rpc: async (name) => { if (name === 'submit_sms_reservation') writes++; return { data: name === 'booking_availability' ? [{ id: 1, seats: 2, available: true }] : { id: body.id, status: 'pending', hold_until: new Date(Date.now()+1800000).toISOString() }, error: null }; },
       from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: options.staff || null }) }) }) }),
     }),
     fetch: async () => { verifications++; return Response.json({ success: options.challenge !== false, action: options.action || 'booking', hostname: options.hostname || 'example.com', 'error-codes': options.codes || (options.challenge === false ? ['invalid-input-response'] : []) }, { status: options.httpStatus || 200 }); },
@@ -23,7 +23,7 @@ async function invoke(file, body, options = {}) {
   const response = await handler(new Request('https://test.supabase.co/functions/v1/' + file, { method: 'POST', headers: { Origin: options.origin || 'https://example.com', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) }, body: JSON.stringify(body) }));
   return { response, writes, verifications, json: await response.json() };
 }
-const booking = { action: 'submit', id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', table: 1, name: 'Ana', phone: '+258841234567', guests: 2, notes: '', start: new Date(Date.now()+3*86400000).toISOString(), consent: true, token: 'challenge-token' };
+const booking = { action: 'submit', id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', table: 1, name: 'Ana', phone: '+258841234567', guests: 2, notes: '', start: new Date(Date.now()+3*86400000).toISOString(), smsConsent: true, token: 'challenge-token' };
 test('public availability returns table information without writing', async () => {
   const result = await invoke('booking', { action: 'availability', start: booking.start, guests: 2 });
   assert.equal(result.response.status, 200); assert.deepEqual(result.json.tables, [{ id: 1, seats: 2, available: true }]); assert.equal(result.writes,0);

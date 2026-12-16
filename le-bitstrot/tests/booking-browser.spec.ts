@@ -32,7 +32,7 @@ test('all reservation pages are reachable; refusal/cancellation require confirma
   const now=Date.now(),uid='073295d2-5122-44a0-9e18-2bc07a8d0520';
   const access=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(now/1000)+3600,role:'authenticated'})).toString('base64url'),'test'].join('.');
   const iso=(delta:number)=>new Date(now+delta).toISOString();
-  const base={table_id:3,guests:2,phone:'+258841234567',notes:'',created_at:iso(-60000),starts_at:iso(86400000),ends_at:iso(91800000),hold_until:iso(1800000),whatsapp_consent:true,reservation_notifications:null as {status:string}|null};
+  const base={table_id:3,guests:2,phone:'+258841234567',notes:'',created_at:iso(-60000),starts_at:iso(86400000),ends_at:iso(91800000),hold_until:iso(1800000),sms_consent:true,reservation_notifications:null as {status:string}|null};
   const rows=[...Array.from({length:300},(_,i)=>({...base,id:`old-${i}`,guest_name:'Archived',status:'declined',created_at:iso(-172800000)})),
     ...Array.from({length:302},(_,i)=>({...base,id:`pending-${i}`,guest_name:`Pending ${i}`,status:'pending'})),
     {...base,id:'failed',guest_name:'Failed notification',status:'approved',reservation_notifications:{status:'failed'}},
@@ -82,7 +82,7 @@ test('staff counters reset at submission age and scheduled end without deleting 
   const now = Date.now(), uid = '073295d2-5122-44a0-9e18-2bc07a8d0520';
   const access = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({sub:uid, exp:Math.floor(now/1000)+3600, role:'authenticated'})).toString('base64url'),'test'].join('.');
   const iso = (offset:number) => new Date(now+offset).toISOString();
-  const base = {table_id:3,guest_name:'Timing test',phone:'+258841234567',guests:2,notes:'',created_at:iso(-86400000+1000),starts_at:iso(86400000),ends_at:iso(91800000),hold_until:iso(-1000),whatsapp_consent:false,reservation_notifications:null};
+  const base = {table_id:3,guest_name:'Timing test',phone:'+258841234567',guests:2,notes:'',created_at:iso(-86400000+1000),starts_at:iso(86400000),ends_at:iso(91800000),hold_until:iso(-1000),sms_consent:false,reservation_notifications:null};
   const rows = [
     {...base,id:'declined',status:'declined'},
     {...base,id:'expired',status:'pending'},
@@ -160,7 +160,7 @@ test(`customer books from the mobile reservation form (${width}px)`, async ({ pa
   await expect(dialog.getByRole('button', { name: /Mesa 2/ })).toBeDisabled();
   await dialog.getByRole('button', { name: /Mesa 3/ }).click();
   await dialog.getByLabel('Nome', { exact: true }).fill('Cliente Teste');
-  await dialog.getByLabel('Telefone / WhatsApp').fill('+258841234567');
+  await dialog.getByLabel('Telemóvel').fill('+258841234567');
   await page.locator('.modal').evaluate(element => { element.scrollTop = 0; });
   await page.screenshot({ path: test.info().outputPath('customer-mobile.png') });
   await dialog.getByRole('button', { name: 'Rever pedido' }).click();
@@ -173,7 +173,7 @@ test(`customer books from the mobile reservation form (${width}px)`, async ({ pa
   await dialog.getByRole('button', { name: 'Enviar pedido de reserva' }).click();
   await expect(dialog.getByRole('heading', { name: 'Pedido recebido' })).toBeVisible();
   await expect(dialog.getByText(/Ainda não é uma reserva confirmada/)).toBeVisible();
-  expect(payload).toMatchObject({ table: 3, guests: 2, consent: true, token: 'test-token' });
+  expect(payload).toMatchObject({ table: 3, guests: 2, smsConsent: true, token: 'test-token' });
   expect(page.url()).toContain('127.0.0.1:5174');
 });
 }
@@ -183,7 +183,7 @@ test(`manager confirms a pending reservation on the website (${notification})`, 
   const now = Math.floor(Date.now()/1000);
   const uid = '073295d2-5122-44a0-9e18-2bc07a8d0520';
   const access = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({ sub: uid, exp: now+3600, role: 'authenticated' })).toString('base64url'), 'test'].join('.');
-  const row = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', table_id: 3, guest_name: 'Cliente Teste', phone: '+258841234567', guests: 2, notes: '', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+91800000).toISOString(), hold_until: new Date(Date.now()+1800000).toISOString(), status: 'pending', whatsapp_consent: true, reservation_notifications: null as { status: string } | null };
+  const row = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', table_id: 3, guest_name: 'Cliente Teste', phone: '+258841234567', guests: 2, notes: '', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+91800000).toISOString(), hold_until: new Date(Date.now()+1800000).toISOString(), status: 'pending', sms_consent: true, reservation_notifications: null as { status: string } | null };
   await page.route('**/auth/v1/**', route => route.fulfill({ json: { access_token: access, refresh_token: 'test-refresh', token_type: 'bearer', expires_in: 3600, expires_at: now+3600, user: { id: uid, email: 'staff@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } } }));
   await page.route('**/rest/v1/restaurant_tables*', route => route.fulfill({ json: [2,2,4,4,4,6,6].map((seats,i) => ({ id:i+1, seats, status:'available', version:0 })) }));
   await page.route('**/rest/v1/reservations*', route => route.fulfill({ json: [row] }));
@@ -206,9 +206,9 @@ test(`manager confirms a pending reservation on the website (${notification})`, 
   await expect(page.getByRole('heading', { name:'Mesas', exact:true })).toBeVisible();
   await navigation.getByRole('button', { name:'Reservas', exact:true }).click();
   await page.getByRole('button', { name: 'Confirmar reserva', exact: true }).click();
-  await expect(page.getByText(notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pelo WhatsApp.' : 'Reserva confirmada no site. WhatsApp ainda não configurado; contacte o cliente diretamente.')).toBeVisible();
+  await expect(page.getByText(notification === 'accepted' ? 'Reserva confirmada no site. Confirmação aceite pela Twilio.' : 'Reserva confirmada no site. SMS ainda não configurado; contacte o cliente diretamente.')).toBeVisible();
   await page.getByRole('button', { name: 'Confirmada', exact: true }).click();
-  await expect(page.getByText(notification === 'accepted' ? 'WhatsApp: Aceite pelo WhatsApp (entrega não verificada)' : 'WhatsApp: Na fila')).toBeVisible();
+  await expect(page.getByText(notification === 'accepted' ? 'SMS: Aceite pela Twilio (entrega não verificada)' : 'SMS: Na fila')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('staff-approved.png'), fullPage: true });
 });
 }
